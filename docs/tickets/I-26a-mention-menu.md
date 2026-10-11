@@ -41,8 +41,13 @@
 
 ## Acceptance
 
-- [ ] Typing "@" in the comment box or in a task description opens the member list at the caret; typing letters filters it; ArrowDown / ArrowUp move;
+- [x] Typing "@" in the comment box or in a task description opens the member list at the caret; typing letters filters it; ArrowDown / ArrowUp move;
       Enter, Tab or a click insert the chip "@Name" followed by a space; Escape closes the list and the task dialog stays open.
-- [ ] A sent comment shows the chip; editing that comment shows it too and the "@" menu works there.
-- [ ] Ctrl/Cmd+Enter still sends a comment; Enter with the list open picks a member and does not send or break the line.
-- [ ] `pnpm typecheck && pnpm lint && pnpm test` pass with no warnings.
+- [x] A sent comment shows the chip; editing that comment shows it too and the "@" menu works there.
+- [x] Ctrl/Cmd+Enter still sends a comment; Enter with the list open picks a member and does not send or break the line.
+- [x] `pnpm typecheck && pnpm lint && pnpm test` pass with no warnings.
+
+## Completion record (2026-10-11)
+
+GLM 5.3 Flash, one dispatch; all five parts done as written, accepted without changes to its files. The two bugs found in browser QA were in the
+architect's part (see `I-26-mentions.md`).

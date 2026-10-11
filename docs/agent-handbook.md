@@ -208,6 +208,10 @@ Every UI ticket is verified in a real browser by the Architect. Recipe:
 - Activity is append-only and structured; the browser formats sentences (`src/lib/activity-format.ts`) so dates read in the viewer's
   time zone.
 - Docs: `savePage` is last-write-wins with a conditional update on `updatedAt` (conflict banner, Overwrite, Reload).
+- Tiptap, learned with mentions (I-26): two suggestion menus in one editor ("/" and "@") each need their own plugin key, or the editor
+  fails to mount and the whole task dialog stays empty; and editor JSON goes to a server action only after
+  `JSON.parse(JSON.stringify(...))` (node attrs are not plain objects; the action fails with "Cannot access … on the server").
+  Unit tests catch neither: open the real dialog in a browser after any editor change.
 
 ## 8. Design rules from the owner
 

@@ -1,5 +1,5 @@
 import { Node, ReactRenderer, mergeAttributes } from "@tiptap/react";
-import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
+import Suggestion, { SuggestionPluginKey, type SuggestionKeyDownProps, type SuggestionProps } from "@tiptap/suggestion";
 import { filterMembers } from "@/lib/mention-items";
 import { MENTION_NODE, mentionText } from "@/lib/mentions";
 import type { UserLite } from "@/server/services/types";
@@ -17,6 +17,13 @@ import { MentionList, type MentionListHandle } from "./mention-list";
  */
 
 export type MentionOptions = { members: () => readonly UserLite[] };
+
+/*
+ * The description editor also has the "/" menu, and two suggestion plugins in one editor need
+ * different keys (ProseMirror refuses the second one otherwise). The key class lives in
+ * prosemirror-state, which is not a direct dependency, so it is taken from the default key.
+ */
+const MentionPluginKey = new (SuggestionPluginKey.constructor as new (name: string) => typeof SuggestionPluginKey)("mentionSuggestion");
 
 const MENU_MAX_HEIGHT = 280;
 const MENU_WIDTH = 260;
@@ -139,6 +146,7 @@ export const Mention = Node.create<MentionOptions>({
     });
     return [
       Suggestion<UserLite, UserLite>({
+        pluginKey: MentionPluginKey,
         editor: this.editor,
         char: "@",
         allow: ({ state, range }) =>

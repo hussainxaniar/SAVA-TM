@@ -85,7 +85,9 @@ export function CommentEditor({
 
   const submit = useCallback(() => {
     if (!editor || editor.isEmpty) return;
-    onSubmitRef.current(editor.getJSON() as CommentBody);
+    // A JSON round-trip: a mention node's attrs object is not a plain object, and a server action
+    // cannot read into those (as in the description editor and use-page-autosave).
+    onSubmitRef.current(JSON.parse(JSON.stringify(editor.getJSON())) as CommentBody);
     editor.commands.clearContent(true); // emit an update, so "Send" hides again
     editor.commands.focus();
   }, [editor]);

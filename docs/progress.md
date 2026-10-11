@@ -65,6 +65,7 @@ Work tracked on tm.sava.af (project SAVA TM; the owner's own tasks, planned 2026
 | I-23 | Bigger click target for the collapse / expand arrow of a task (28 x 36) | `I-23-collapse-hit-area.md` | ✅ built 2026-10-11 on `develop`, not pushed |
 | I-24 | Long task descriptions open collapsed to 5 lines with "See more" / "See less" (desktop and phone) | `I-24-description-see-more.md` | ✅ built 2026-10-11 on `develop`, not pushed |
 | I-25 | Project settings design proposal in Paper (page Main): one color + icon picker on the status icon and on a new project icon (filled Tabler icons) | `I-25-project-settings-design.md` | 🔄 proposal drawn 2026-10-11, waits for the owner's review; nothing built |
+| I-26 | Mentions (blueprint Section 18): "@" lists the members in comments and task descriptions, the chip "@Name", notification type `MENTIONED` in the bell and as web push; MCP `@[Name](user:<id>)`; migration `mentions` | `I-26-mentions.md` (+ `I-26a-mention-menu.md`) | ✅ built 2026-10-11 on `develop`, 363 tests + e2e 11/11, checked in a browser with two accounts; not pushed |
 
 Notes:
 - Google OAuth client configured locally (2026-10-01); T-18 built and tested with Google faked; a real consent test by the human is pending.
