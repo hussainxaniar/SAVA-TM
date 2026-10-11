@@ -11,6 +11,9 @@ import { markPushPending } from "./push";
  * creator), created from the same activity rows the feed shows and inside the same transaction,
  * so a notification exists exactly when its activity does. Nobody is notified of their own
  * action, and only members of the task's space are notified.
+ *
+ * Section 18 adds MENTIONED: anyone named with @ in a comment or a description, involved or not.
+ * A person mentioned in a new comment gets MENTIONED instead of COMMENTED, never both.
  */
 
 const LIST_DEFAULT = 30;
@@ -55,6 +58,13 @@ export async function notifyFromActivities(tx: Prisma.TransactionClient, inputs:
     }
     const type = INVOLVED_EVENTS[input.type]!;
     const involved = new Set([task.createdById, ...task.assignees.map((a) => a.userId)]);
+    if (input.type === "COMMENT_ADDED" && Array.isArray(payload.mentions)) {
+      for (const userId of payload.mentions) {
+        if (typeof userId !== "string") continue;
+        add(rows, input, userId, "MENTIONED", { in: "comment" });
+        involved.delete(userId);
+      }
+    }
     for (const userId of involved) {
       const existing = rows.get(key(userId, input.taskId, type));
       if (existing && type === "STATUS_CHANGED") {
@@ -66,7 +76,35 @@ export async function notifyFromActivities(tx: Prisma.TransactionClient, inputs:
     }
   }
 
-  const candidates = [...rows.values()].filter((r) => r.userId !== r.actorId);
+  await insert(tx, [...rows.values()]);
+}
+
+/**
+ * Section 18. Mentions that do not come with a new comment: a description that was saved, or a
+ * comment that was edited. The caller passes only the newly mentioned people, so saving the same
+ * text again notifies nobody. Same rules as above: never the actor, members of the space only.
+ */
+export async function notifyMentions(
+  tx: Prisma.TransactionClient,
+  input: { spaceId: string; taskId: string; actorId: string; userIds: string[]; where: "comment" | "description" },
+): Promise<void> {
+  if (input.userIds.length === 0) return;
+  await insert(
+    tx,
+    [...new Set(input.userIds)].map((userId) => ({
+      spaceId: input.spaceId,
+      userId,
+      actorId: input.actorId,
+      taskId: input.taskId,
+      type: "MENTIONED" as const,
+      payload: { in: input.where },
+    })),
+  );
+}
+
+/** Writes the rows that are not for the actor and whose recipient is a member of the row's space. */
+async function insert(tx: Prisma.TransactionClient, rows: Row[]): Promise<void> {
+  const candidates = rows.filter((r) => r.userId !== r.actorId);
   if (candidates.length === 0) return;
   const members = await tx.spaceMember.findMany({
     where: { spaceId: { in: [...new Set(candidates.map((r) => r.spaceId))] }, userId: { in: [...new Set(candidates.map((r) => r.userId))] } },
@@ -150,6 +188,7 @@ export async function listNotifications(
       completed: typeof p.completed === "boolean" ? p.completed : null,
       dueDate: r.type === "DUE_DATE_CHANGED" && typeof p.to === "string" ? p.to : null,
       dueHasTime: p.toHasTime === true,
+      mentionIn: r.type === "MENTIONED" ? (p.in === "description" ? "description" : "comment") : null,
     };
   });
 }

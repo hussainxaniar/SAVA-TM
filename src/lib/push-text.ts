@@ -6,7 +6,7 @@
  */
 
 export type PushTextInput = {
-  type: "ASSIGNED" | "COMMENTED" | "STATUS_CHANGED" | "DUE_DATE_CHANGED";
+  type: "ASSIGNED" | "COMMENTED" | "STATUS_CHANGED" | "DUE_DATE_CHANGED" | "MENTIONED";
   actorName: string;
   taskTitle: string;
   statusName: string | null;
@@ -16,6 +16,8 @@ export type PushTextInput = {
   dueHasTime: boolean;
   /** DUE_DATE_CHANGED only: true when the due date was removed. */
   dueCleared: boolean;
+  /** MENTIONED only: where the @ was written. */
+  mentionIn?: "comment" | "description" | null;
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -32,6 +34,8 @@ function sentence(n: PushTextInput, task: string): string {
       return `assigned you to ${task}`;
     case "COMMENTED":
       return `commented on ${task}`;
+    case "MENTIONED":
+      return n.mentionIn === "description" ? `mentioned you in the description of ${task}` : `mentioned you in a comment on ${task}`;
     case "STATUS_CHANGED":
       if (n.completed === true) return `completed ${task}`;
       if (n.completed === false) return `reopened ${task}`;

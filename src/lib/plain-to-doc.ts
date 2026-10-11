@@ -1,7 +1,9 @@
 // Section 15.4. API clients send and read plain text; the app stores Tiptap JSON.
 // In: blank lines separate paragraphs, a single newline is a line break, and consecutive
 // lines starting with "- " or "* " become a bullet list. Out: blocks on their own lines, list
-// items prefixed with "- ".
+// items prefixed with "- ". A mention is written `@[Name](user:<id>)` and reads back as "@Name".
+
+import { MENTION_NODE, MENTION_TEXT, mentionText } from "./mentions";
 
 type Node = { type: string; content?: Node[]; text?: string; attrs?: Record<string, unknown> };
 
@@ -11,7 +13,13 @@ function inline(text: string): Node[] {
   const out: Node[] = [];
   text.split("\n").forEach((line, i) => {
     if (i > 0) out.push({ type: "hardBreak" });
-    if (line) out.push({ type: "text", text: line });
+    let at = 0;
+    for (const m of line.matchAll(MENTION_TEXT)) {
+      if (m.index > at) out.push({ type: "text", text: line.slice(at, m.index) });
+      out.push({ type: MENTION_NODE, attrs: { id: m[2], label: m[1].trim() } });
+      at = m.index + m[0].length;
+    }
+    if (at < line.length) out.push({ type: "text", text: line.slice(at) });
   });
   return out;
 }
@@ -92,6 +100,7 @@ function blocks(node: unknown): string[] {
 
 function inlineText(n: Node): string {
   if (n.type === "hardBreak") return "\n";
+  if (n.type === MENTION_NODE) return mentionText(n.attrs);
   if (typeof n.text === "string") return n.text;
   return (n.content ?? []).map(inlineText).join("");
 }

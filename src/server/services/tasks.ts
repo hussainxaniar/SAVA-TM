@@ -1,10 +1,12 @@
 import { Prisma, type ActivityType } from "@prisma/client";
+import { mentionedUserIds, newMentions } from "@/lib/mentions";
 import { comparePositions, positionAfter } from "@/lib/position";
 import { db } from "../db";
 import { AppError } from "../errors";
 import { requireMember, spaceIdOfList, spaceIdOfTask } from "../guards";
 import { logActivities, logActivity, type ActivityInput } from "./activity";
 import { pushTaskRename, pushTasks, unpushTasks } from "./google-calendar";
+import { notifyMentions } from "./notifications";
 import { positionForMove, type MoveTarget } from "./ordering";
 import { toStatusDTO } from "./statuses";
 import { docsLinkingTask } from "./task-links";
@@ -269,6 +271,7 @@ export async function createTask(ctx: Ctx, input: CreateTaskInput): Promise<Task
       ...assigneeIds.map((userId) => ({ ...base, taskId: task.id, type: "ASSIGNEE_ADDED" as const, payload: { userId } })),
       ...(status.category === "DONE" ? [{ ...base, taskId: task.id, type: "TASK_COMPLETED" as const }] : []),
     ]);
+    await notifyMentions(tx, { ...base, taskId: task.id, userIds: mentionedUserIds(description), where: "description" });
 
     return (await loadTaskRows(tx, { id: task.id })).rows[0];
   });
@@ -311,6 +314,7 @@ export async function updateTask(ctx: Ctx, input: UpdateTaskInput): Promise<Task
     if (!task) throw notFound();
 
     const data: Prisma.TaskUncheckedUpdateInput = {};
+    let newlyMentioned: string[] = [];
     const events: ActivityInput[] = [];
     const log = (type: ActivityType, payload: Prisma.InputJsonValue = {}) =>
       events.push({ spaceId, taskId: task.id, actorId: ctx.userId, type, payload });
@@ -332,6 +336,8 @@ export async function updateTask(ctx: Ctx, input: UpdateTaskInput): Promise<Task
         select: { id: true },
       });
       if (!recent) log("TASK_DESCRIPTION_CHANGED");
+      // Section 18: people newly named with @ are told, whether or not the activity was coalesced.
+      newlyMentioned = newMentions(task.description, description);
     }
     if (priority !== undefined && priority !== task.priority) {
       data.priority = priority;
@@ -377,6 +383,7 @@ export async function updateTask(ctx: Ctx, input: UpdateTaskInput): Promise<Task
       }
     }
     await logActivities(tx, events);
+    await notifyMentions(tx, { spaceId, taskId: task.id, actorId: ctx.userId, userIds: newlyMentioned, where: "description" });
     return (await loadTaskRows(tx, { id: task.id })).rows[0];
   });
   // After commit (10.3): a new title renames the task's future Google events.

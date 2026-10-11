@@ -13,6 +13,7 @@ const base: NotificationDTO = {
   completed: null,
   dueDate: null,
   dueHasTime: false,
+  mentionIn: null,
 };
 const n = (over: Partial<NotificationDTO>): NotificationDTO => ({ ...base, ...over });
 const now = new Date("2026-10-09T12:00:00");
@@ -21,6 +22,11 @@ describe("notificationParts", () => {
   it("words assignment and comments", () => {
     expect(notificationParts(n({}))).toEqual({ before: "assigned you to", after: "" });
     expect(notificationParts(n({ type: "COMMENTED" }))).toEqual({ before: "commented on", after: "" });
+  });
+
+  it("words mentions by where they were written", () => {
+    expect(notificationParts(n({ type: "MENTIONED", mentionIn: "comment" }))).toEqual({ before: "mentioned you in a comment on", after: "" });
+    expect(notificationParts(n({ type: "MENTIONED", mentionIn: "description" }))).toEqual({ before: "mentioned you in the description of", after: "" });
   });
 
   it("words status changes, completion and reopening", () => {

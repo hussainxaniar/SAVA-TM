@@ -1,3 +1,4 @@
+import { mentionText } from "./mentions";
 // Section 15.4 (documents). API clients read and write doc pages as Markdown; the app stores Tiptap
 // JSON. This covers exactly what the docs editor has (11.1): headings 1-3, bold, italic, strike,
 // inline code, links, bullet / numbered / task lists (nested), blockquotes, code blocks, rules and
@@ -274,6 +275,7 @@ function renderInline(nodes: DocNode[] | undefined): string {
         const title = String(n.attrs?.title ?? "task").replace(/[[\]\n]/g, " ").trim() || "task";
         return `[${title}](${TASK_HREF}${String(n.attrs?.taskId ?? "")})`;
       }
+      if (n.type === "mention") return mentionText(n.attrs);
       if (n.type !== "text") return n.content ? renderInline(n.content) : "";
       let s = n.text ?? "";
       const has = (t: string) => n.marks?.find((m) => m.type === t);

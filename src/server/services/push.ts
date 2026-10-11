@@ -140,6 +140,7 @@ export async function dispatchPendingPushes(): Promise<void> {
           dueDate: row.type === "DUE_DATE_CHANGED" && typeof p.to === "string" ? p.to : null,
           dueHasTime: p.toHasTime === true,
           dueCleared: row.type === "DUE_DATE_CHANGED" && typeof p.to !== "string",
+          mentionIn: row.type === "MENTIONED" ? (p.in === "description" ? "description" : "comment") : null,
         });
         const payload: PushPayload = { ...text, url: notificationHref(row.spaceId, row), tag: row.id };
         return subscriptions

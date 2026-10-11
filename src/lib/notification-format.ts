@@ -13,6 +13,8 @@ export function notificationParts(n: NotificationDTO, opts: { now?: Date } = {})
       return { before: "assigned you to", after: "" };
     case "COMMENTED":
       return { before: "commented on", after: "" };
+    case "MENTIONED":
+      return { before: n.mentionIn === "description" ? "mentioned you in the description of" : "mentioned you in a comment on", after: "" };
     case "STATUS_CHANGED":
       if (n.completed === true) return { before: "completed", after: "" };
       if (n.completed === false) return { before: "reopened", after: "" };

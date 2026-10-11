@@ -17,6 +17,10 @@ describe("pushText", () => {
     expect(pushText(base)).toEqual({ title: "Ada Lovelace", body: "assigned you to Write the brief" });
     expect(pushText({ ...base, type: "COMMENTED" }).body).toBe("commented on Write the brief");
   });
+  it("words mentions like the bell", () => {
+    expect(pushText({ ...base, type: "MENTIONED", mentionIn: "comment" }).body).toBe("mentioned you in a comment on Write the brief");
+    expect(pushText({ ...base, type: "MENTIONED", mentionIn: "description" }).body).toBe("mentioned you in the description of Write the brief");
+  });
   it("words status changes like the bell", () => {
     expect(pushText({ ...base, type: "STATUS_CHANGED", statusName: "Review" }).body).toBe("changed the status of Write the brief to Review");
     expect(pushText({ ...base, type: "STATUS_CHANGED", completed: true }).body).toBe("completed Write the brief");

@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
-import { addComment } from "@/server/services/comments";
+import { addComment, editComment } from "@/server/services/comments";
 import {
   getUnreadCount,
   listNotifications,
@@ -101,6 +101,59 @@ describe("who is notified", () => {
     // an invalid edit throws inside its transaction: nothing is left behind for the creator
     await expect(updateTask(cy, { taskId: t.id, statusId: "not-a-status" })).rejects.toThrow();
     expect(await types(ada.userId)).toEqual(["COMMENTED"]);
+  });
+});
+
+describe("mentions (Section 18)", () => {
+  const mention = (userId: string, label = "X") => ({ type: "mention", attrs: { id: userId, label } });
+  const para = (...content: unknown[]) => ({ type: "doc", content: [{ type: "paragraph", content }] });
+  const text = (t: string) => ({ type: "text", text: t });
+
+  it("tells a mentioned person about a comment, involved or not, instead of the plain comment notification", async () => {
+    const t = await createTask(ada, { listId, title: "T", assigneeIds: [ben.userId] });
+    await db.notification.deleteMany();
+    // cy is not involved; ben is the assignee; ada is the creator; the owner writes
+    await addComment(as(s.users.owner.id), { taskId: t.id, body: para(text("ping "), mention(cy.userId), text(" and "), mention(ben.userId)) });
+    expect(await types(cy.userId)).toEqual(["MENTIONED"]);
+    expect(await types(ben.userId)).toEqual(["MENTIONED"]);
+    expect(await types(ada.userId)).toEqual(["COMMENTED"]);
+    const [n] = await listNotifications(cy, { spaceId });
+    expect(n).toMatchObject({ type: "MENTIONED", mentionIn: "comment", task: { id: t.id } });
+  });
+
+  it("never notifies the writer or someone outside the space, and one mention per person per comment", async () => {
+    const outsider = await makeSpace({ zed: "OWNER" });
+    const t = await createTask(ada, { listId, title: "T" });
+    await addComment(ada, { taskId: t.id, body: para(mention(ada.userId), mention(outsider.users.zed.id), mention(cy.userId), mention(cy.userId)) });
+    expect(await types(ada.userId)).toEqual([]);
+    expect(await types(outsider.users.zed.id)).toEqual([]);
+    expect(await types(cy.userId)).toEqual(["MENTIONED"]);
+  });
+
+  it("notifies only the people an edit adds to a comment", async () => {
+    const t = await createTask(ada, { listId, title: "T" });
+    const c = await addComment(ada, { taskId: t.id, body: para(mention(ben.userId)) });
+    await editComment(ada, { commentId: c.id, body: para(mention(ben.userId), mention(cy.userId)) });
+    await editComment(ada, { commentId: c.id, body: para(mention(ben.userId), mention(cy.userId), text("!")) });
+    expect(await types(ben.userId)).toEqual(["MENTIONED"]);
+    expect(await types(cy.userId)).toEqual(["MENTIONED"]);
+  });
+
+  it("notifies a mention in a description once: when created with it, when it is added, not when saved again", async () => {
+    const created = await createTask(ada, { listId, title: "T", description: para(mention(ben.userId)) });
+    expect(await types(ben.userId)).toEqual(["MENTIONED"]);
+    const [n] = await listNotifications(ben, { spaceId });
+    expect(n).toMatchObject({ mentionIn: "description", task: { id: created.id } });
+
+    const t = await createTask(ada, { listId, title: "U" });
+    await updateTask(ada, { taskId: t.id, description: para(text("a "), mention(cy.userId)) });
+    // a second save within the description's coalescing window still must not notify again
+    await updateTask(ada, { taskId: t.id, description: para(text("a b "), mention(cy.userId)) });
+    expect(await types(cy.userId)).toEqual(["MENTIONED"]);
+    // removed and put back: a new mention
+    await updateTask(ada, { taskId: t.id, description: para(text("a b")) });
+    await updateTask(ada, { taskId: t.id, description: para(text("a b "), mention(cy.userId)) });
+    expect(await types(cy.userId)).toEqual(["MENTIONED", "MENTIONED"]);
   });
 });
 

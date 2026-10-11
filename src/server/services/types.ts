@@ -216,6 +216,8 @@ export type NotificationDTO = {
   completed: boolean | null;
   dueDate: string | null;
   dueHasTime: boolean;
+  /** MENTIONED only (Section 18): where the @ was written. */
+  mentionIn: "comment" | "description" | null;
 };
 
 // ---------- Calendar (Section 8.6 / 10.1) ----------

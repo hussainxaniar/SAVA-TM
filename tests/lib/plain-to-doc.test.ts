@@ -18,6 +18,20 @@ describe("plainToDoc", () => {
     expect(doc.content[1].content).toHaveLength(2);
   });
 
+  it("turns @[Name](user:id) into a mention node and reads it back as @Name", () => {
+    const doc = plainToDoc("Ask @[Ben Member](user:u_2) and @[Cy](user:u-3), please");
+    expect(doc.content[0].content).toEqual([
+      { type: "text", text: "Ask " },
+      { type: "mention", attrs: { id: "u_2", label: "Ben Member" } },
+      { type: "text", text: " and " },
+      { type: "mention", attrs: { id: "u-3", label: "Cy" } },
+      { type: "text", text: ", please" },
+    ]);
+    expect(docToPlain(doc)).toBe("Ask @Ben Member and @Cy, please");
+    // an e-mail address or a bare @name stays text
+    expect(plainToDoc("mail a@b.co or @ben").content[0].content).toEqual([{ type: "text", text: "mail a@b.co or @ben" }]);
+  });
+
   it("gives an empty doc for blank input", () => {
     expect(plainToDoc("  \n\n ")).toEqual({ type: "doc", content: [] });
   });

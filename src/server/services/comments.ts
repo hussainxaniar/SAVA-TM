@@ -2,14 +2,18 @@ import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { AppError } from "../errors";
 import { PERMISSIONS, hasRole, requireMember, spaceIdOfComment, spaceIdOfTask } from "../guards";
+import { mentionText, mentionedUserIds, newMentions } from "@/lib/mentions";
 import { currentVia } from "../mcp/context";
 import { logActivity } from "./activity";
+import { notifyMentions } from "./notifications";
 import type { Ctx, FeedItemDTO, UserLite } from "./types";
 
 /*
  * Section 8.5 / 6.10. Any member comments; authors edit and delete their own; Admin/Owner can
  * delete any. Deletion is soft ("Comment deleted" stays in the feed). addComment logs
- * COMMENT_ADDED { commentId } in the same transaction.
+ * COMMENT_ADDED { commentId, mentions? } in the same transaction. People mentioned with @ are
+ * notified (Section 18): in a new comment through that activity, in an edit only those who were
+ * not mentioned before.
  */
 
 const BODY_MAX_BYTES = 50_000;
@@ -19,6 +23,8 @@ export async function addComment(ctx: Ctx, input: { taskId: string; body: unknow
   const spaceId = await spaceIdOfTask(input.taskId);
   const member = await requireMember(ctx.userId, spaceId);
   const { body, bodyText } = checkBody(input.body);
+
+  const mentions = mentionedUserIds(body);
 
   return db.$transaction(async (tx) => {
     const task = await tx.task.findFirst({ where: { id: input.taskId, deletedAt: null }, select: { id: true } });
@@ -32,7 +38,7 @@ export async function addComment(ctx: Ctx, input: { taskId: string; body: unknow
       taskId: task.id,
       actorId: ctx.userId,
       type: "COMMENT_ADDED",
-      payload: { commentId: comment.id },
+      payload: mentions.length ? { commentId: comment.id, mentions } : { commentId: comment.id },
     });
     return toCommentItem(comment, ctx.userId, member.role);
   });
@@ -40,15 +46,19 @@ export async function addComment(ctx: Ctx, input: { taskId: string; body: unknow
 
 /** Author only; deleted comments can't be edited. */
 export async function editComment(ctx: Ctx, input: { commentId: string; body: unknown }): Promise<void> {
-  await requireMember(ctx.userId, await spaceIdOfComment(input.commentId));
+  const spaceId = await spaceIdOfComment(input.commentId);
+  await requireMember(ctx.userId, spaceId);
   const { body, bodyText } = checkBody(input.body);
-  const comment = await db.comment.findUniqueOrThrow({
-    where: { id: input.commentId },
-    select: { authorId: true, deletedAt: true },
+  await db.$transaction(async (tx) => {
+    const comment = await tx.comment.findUniqueOrThrow({
+      where: { id: input.commentId },
+      select: { authorId: true, deletedAt: true, body: true, taskId: true },
+    });
+    if (comment.deletedAt) throw new AppError("NOT_FOUND", "Comment not found");
+    if (comment.authorId !== ctx.userId) throw new AppError("FORBIDDEN", "You can only edit your own comments");
+    await tx.comment.update({ where: { id: input.commentId }, data: { body, bodyText, editedAt: new Date() } });
+    await notifyMentions(tx, { spaceId, taskId: comment.taskId, actorId: ctx.userId, userIds: newMentions(comment.body, body), where: "comment" });
   });
-  if (comment.deletedAt) throw new AppError("NOT_FOUND", "Comment not found");
-  if (comment.authorId !== ctx.userId) throw new AppError("FORBIDDEN", "You can only edit your own comments");
-  await db.comment.update({ where: { id: input.commentId }, data: { body, bodyText, editedAt: new Date() } });
 }
 
 /** The author, or Admin/Owner (PERMISSIONS.deleteOthersComments). Soft; deleting twice is a no-op. */
@@ -151,8 +161,8 @@ function checkBody(value: unknown): { body: Prisma.InputJsonValue; bodyText: str
 
 function plainText(node: unknown): string {
   if (!node || typeof node !== "object") return "";
-  const n = node as { text?: unknown; content?: unknown; type?: unknown };
-  const own = typeof n.text === "string" ? n.text : "";
+  const n = node as { text?: unknown; content?: unknown; type?: unknown; attrs?: { label?: unknown } };
+  const own = n.type === "mention" ? mentionText(n.attrs) : typeof n.text === "string" ? n.text : "";
   const kids = Array.isArray(n.content) ? n.content.map(plainText).join(n.type === "doc" ? "\n" : "") : "";
   return own + kids;
 }

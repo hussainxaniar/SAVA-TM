@@ -466,6 +466,7 @@ enum NotificationType {
   COMMENTED
   STATUS_CHANGED
   DUE_DATE_CHANGED
+  MENTIONED // Section 18: named with @ in a comment or a task description
 }
 
 model Notification {
@@ -476,7 +477,7 @@ model Notification {
   actorId   String // who did it (never the recipient)
   taskId    String
   type      NotificationType
-  payload   Json // { to?: statusId | ISO date | null, toHasTime?: boolean, completed?: boolean }
+  payload   Json // { to?: statusId | ISO date | null, toHasTime?: boolean, completed?: boolean, in?: "comment" | "description" }
   readAt    DateTime?
   pushedAt  DateTime? // web push outbox (Section 17): null = not sent to the recipient's devices yet
   createdAt DateTime         @default(now())
