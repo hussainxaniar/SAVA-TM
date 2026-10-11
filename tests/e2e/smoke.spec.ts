@@ -67,7 +67,12 @@ test("4. a second list, and a subtask linked into it shows the parent title and 
   await expect(row(page, "Draft outline")).toBeVisible();
   await openRowMenu(page, row(page, "Draft outline"));
   await page.getByRole("menuitem", { name: "Add to list" }).click();
-  await page.getByRole("menuitem", { name: "New list" }).last().click();
+  // page.goto below is a full page load, which would abort the action's request if it were still
+  // on its way; wait for the server's answer first.
+  await Promise.all([
+    page.waitForResponse((r) => r.request().method() === "POST" && r.request().headers()["next-action"] !== undefined),
+    page.getByRole("menuitem", { name: "New list" }).last().click(),
+  ]);
 
   await page.goto(secondListUrl);
   const linked = row(page, "Draft outline");
@@ -82,10 +87,8 @@ test("5. moving the parent to the second list takes its subtasks along and is lo
   await page.getByRole("menuitem", { name: "Move to" }).click();
   await page.getByRole("menuitem", { name: "New list" }).last().click();
   await expect(row(page, "Write brief")).toHaveCount(0);
-  // The row leaves at once (optimistic); wait for the move itself before navigating away. Leaving
-  // while the action is still in flight drops its result, and the target list then shows its
-  // cached rows until they go stale (tracked as a bug in Sava TM, Test & Debug).
-  await expect(page.getByText('Moved to "New list"')).toBeVisible();
+  // The row leaves at once (optimistic) and we navigate without waiting for the move to return:
+  // the target list must be fresh anyway (I-22; a navigation drops the in-flight action's result).
 
   await gotoList(page, "New list");
   await expect(row(page, "Write brief").first()).toBeVisible();

@@ -42,11 +42,36 @@ export function unwrap<T>(res: ActionResult<T>): T {
   return res.data;
 }
 
+/*
+ * Lists whose cached rows are known to be out of date although no refetch has run. A move puts its
+ * target here before the action is sent: when the user navigates while the action is still in
+ * flight, Next drops the action's result, so the mutation never settles and its "refresh every
+ * list" step never runs. The next time such a list is shown it refetches, whatever its age.
+ */
+const dirtyLists = new Set<string>();
+
+export function markListDirty(listId: string) {
+  dirtyLists.add(listId);
+}
+
+export function clearListDirty(listId: string) {
+  dirtyLists.delete(listId);
+}
+
+export function isListDirty(listId: string) {
+  return dirtyLists.has(listId);
+}
+
 export function useListView(listId: string, initialData: ListViewDTO) {
   return useQuery({
     queryKey: listViewKey(listId),
-    queryFn: async () => unwrap(await getListViewAction({ listId })),
+    queryFn: async () => {
+      const data = unwrap(await getListViewAction({ listId }));
+      clearListDirty(listId);
+      return data;
+    },
     initialData,
+    refetchOnMount: () => (isListDirty(listId) ? "always" : true),
   });
 }
 

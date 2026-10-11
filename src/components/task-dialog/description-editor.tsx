@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type Content, type Editor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
@@ -20,7 +20,13 @@ import { imageExtensions } from "@/components/rich-text/resizable-image";
  * the last saved one. Description-only saves never refetch the task (see useEditTask), so the
  * editor is the source of truth while it's open. Ctrl/Cmd+click on a link opens it in a new
  * tab (plain clicks keep editing the text).
+ *
+ * A description longer than COLLAPSED_LINES lines opens collapsed to that height with a fade and a
+ * "See more" button; "See less" folds it again. Putting the caret in it also expands it, so nobody
+ * types inside a clipped box.
  */
+const COLLAPSED_LINES = 5;
+
 export function DescriptionEditor({
   description,
   spaceId,
@@ -103,6 +109,46 @@ export function DescriptionEditor({
     };
   }, [editor]);
 
+  // Collapsing: `limit` is the height of COLLAPSED_LINES lines of this editor's text, `overflows`
+  // whether the content is taller than that. Measured on the editor's own element (never clipped
+  // itself: the wrapper clips), again whenever its size changes (typing, images loading).
+  const [expanded, setExpanded] = useState(false);
+  const [limit, setLimit] = useState<number | null>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    if (!editor) return;
+    const dom = editor.view.dom as HTMLElement;
+    const measure = () => {
+      const line = parseFloat(getComputedStyle(dom).lineHeight) || 22;
+      // Count text lines block by block (paragraph spacing is not a line): the limit is where the
+      // fifth line ends. A block taller than its text (an image) counts by its height.
+      const top = dom.getBoundingClientRect().top;
+      let lines = 0;
+      let max: number | null = null;
+      for (const block of Array.from(dom.children)) {
+        const box = block.getBoundingClientRect();
+        const n = Math.max(1, Math.round(box.height / line));
+        if (lines + n >= COLLAPSED_LINES) {
+          max = Math.round(box.top - top + (COLLAPSED_LINES - lines) * line);
+          break;
+        }
+        lines += n;
+      }
+      setLimit(max);
+      setOverflows(max !== null && dom.scrollHeight > max + 4);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dom);
+    const expand = () => setExpanded(true);
+    editor.on("focus", expand);
+    return () => {
+      observer.disconnect();
+      editor.off("focus", expand);
+    };
+  }, [editor]);
+  const collapsed = overflows && !expanded && limit !== null;
+
   // Ctrl/Cmd+click on an <a> opens the link in a new tab; the Link extension itself has
   // openOnClick: false so plain clicks keep the caret in the text.
   const onWrapperClick = (e: React.MouseEvent) => {
@@ -114,7 +160,26 @@ export function DescriptionEditor({
   return (
     <div className="min-w-0 flex-1" onBlur={() => flushRef.current()} onClick={onWrapperClick}>
       {editor && <PageToolbar editor={editor} spaceId={spaceId} />}
-      <EditorContent editor={editor} />
+      <div
+        className="relative"
+        data-collapsed={collapsed || undefined}
+        style={collapsed ? { maxHeight: limit, overflow: "hidden" } : undefined}
+      >
+        <EditorContent editor={editor} />
+        {collapsed && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-popover to-transparent" />
+        )}
+      </div>
+      {overflows && (
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={() => setExpanded((v) => !v)}
+          className="mt-1 flex h-7 items-center text-[13px] font-medium text-muted-foreground hover:text-foreground max-md:h-11"
+        >
+          {collapsed ? "See more" : "See less"}
+        </button>
+      )}
     </div>
   );
 }

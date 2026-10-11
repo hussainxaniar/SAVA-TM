@@ -263,7 +263,7 @@ export const TaskRow = memo(function TaskRow({
       {Array.from({ length: row.indent }, (_, i) => (
         <div key={i} className="w-5 shrink-0" />
       ))}
-      <div className="flex w-5 shrink-0 justify-center">
+      <div className="flex w-5 shrink-0 justify-center self-stretch">
         {row.hasChildren && (
           <button
             type="button"
@@ -272,7 +272,8 @@ export const TaskRow = memo(function TaskRow({
               e.stopPropagation();
               onToggleCollapsed(task.id);
             }}
-            className="flex items-center justify-center text-muted-foreground"
+            // The glyph stays 12px; the target is the whole row height and reaches 8px into the gutter (28 x 36).
+            className="relative flex w-full items-center justify-center text-muted-foreground before:absolute before:inset-y-0 before:-left-2 before:right-0 hover:text-foreground"
           >
             {collapsed ? (
               <IconChevronRight className="size-3" strokeWidth={3} />

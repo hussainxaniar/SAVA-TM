@@ -192,7 +192,7 @@ export function MobileListView({ initialData, spaceId }: MobileListViewProps) {
                     type="button"
                     aria-expanded={open}
                     onClick={() => toggleGroup(group.status)}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    className="flex h-full min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     {open ? (
                       <IconChevronDown className="size-5 shrink-0 text-muted-foreground" stroke={2} />

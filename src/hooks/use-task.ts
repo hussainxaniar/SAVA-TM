@@ -23,6 +23,7 @@ import {
   ActionError,
   descendants,
   listViewKey,
+  markListDirty,
   patchStatus,
   patchTaskFields,
   recount,
@@ -352,6 +353,8 @@ export function useMoveTask() {
         await moveTaskAction({ taskId: v.taskId, toListId: v.toListId, beforeId: v.beforeId ?? null, afterId: v.afterId ?? null }),
       ),
     onMutate: async (v) => {
+      // Before anything can be dropped by a navigation: the target must refetch when it is next shown.
+      markListDirty(v.toListId);
       const key = listViewKey(v.fromListId);
       await qc.cancelQueries({ queryKey: key });
       const prev = qc.getQueryData<ListViewDTO>(key);
