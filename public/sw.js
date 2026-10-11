@@ -34,8 +34,9 @@ self.addEventListener("notificationclick", (event) => {
       // Reuse an open Sava TM window: bring it forward and send it to the task.
       for (const client of windows) {
         if (new URL(client.url).origin !== self.location.origin) continue;
-        await client.focus();
+        // Navigate first: focusing can be refused, and the task should open either way.
         if ("navigate" in client) await client.navigate(url).catch(() => {});
+        await client.focus().catch(() => {});
         return;
       }
       await self.clients.openWindow(url);

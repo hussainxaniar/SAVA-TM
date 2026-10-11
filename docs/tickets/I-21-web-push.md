@@ -136,3 +136,13 @@ twice keeps one row; deleting another user's endpoint does nothing; nothing is s
   on desktop; the `blocked`, `unsupported` and `needs-install` messages in a real browser (their logic is unit-tested); production (needs the keys and a push).
 - **Local keys:** the agent generated development VAPID keys into the git-ignored `.env` to be able to test. Production must get its own (see "Needs from the owner").
 - **Note:** `next dev` logs server action arguments, so a local dev log contains subscription endpoints and keys; production does not log them.
+
+### Follow-up, 2026-10-11 (after the push to main; owner: "Finish the notification task so at least I can check it locally")
+
+- **Tap on the notification, now tested:** with Ben's window on My Tasks, the `notificationclick` event for the real notification took that window to the task and
+  the task dialog opened. The worker now navigates before it focuses, so a refused focus cannot stop the task from opening (`public/sw.js`; this fix is committed
+  on `develop` after `a4f0bf5`, so it is **not on production yet**).
+- **iPhone in a browser tab (emulated):** the More tab shows the "Add Sava TM to your home screen…" text and no switch.
+- Still not verified: the "blocked" message in a real browser (a test browser cannot be put in the denied state; the logic is unit-tested), Android, a real iPhone,
+  Firefox and Safari, production (waits for the owner's keys).
+- Local check for the owner: see the steps in the Sava TM task comment of this date.
