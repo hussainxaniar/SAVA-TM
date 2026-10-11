@@ -186,6 +186,10 @@
   .rich-text > * + * {
     @apply mt-2;
   }
+  /* A mention chip (Section 18): "@Name" in a comment or a description. */
+  .rich-text .mention {
+    @apply rounded bg-selected px-1 py-px font-medium text-selected-foreground;
+  }
   .rich-text p.is-editor-empty:first-child::before {
     content: attr(data-placeholder);
     @apply pointer-events-none float-left h-0 text-muted-foreground;
