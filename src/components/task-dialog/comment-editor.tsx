@@ -5,7 +5,9 @@ import { EditorContent, useEditor, type Content } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
+import { Mention } from "@/components/rich-text/mention/mention";
 import { Button } from "@/components/ui/button";
+import type { UserLite } from "@/server/services/types";
 
 /** A comment body as stored in the database (Tiptap JSON). */
 export type CommentBody = { type: "doc"; [key: string]: unknown };
@@ -22,6 +24,7 @@ export function CommentEditor({
   onSubmit,
   onCancel,
   submitLabel = "Send",
+  members,
 }: {
   /** Tiptap JSON to prefill (inline edit). */
   initial?: unknown;
@@ -29,6 +32,8 @@ export function CommentEditor({
   onSubmit: (body: CommentBody) => void;
   onCancel?: () => void;
   submitLabel?: string;
+  /** The space's members: with them, typing "@" opens the mention menu. */
+  members?: readonly UserLite[];
 }) {
   const [hasText, setHasText] = useState(false);
 
@@ -36,9 +41,11 @@ export function CommentEditor({
   const submitRef = useRef<() => void>(() => {});
   const cancelRef = useRef(onCancel);
   const onSubmitRef = useRef(onSubmit);
+  const membersRef = useRef<readonly UserLite[]>(members ?? []);
   useEffect(() => {
     cancelRef.current = onCancel;
     onSubmitRef.current = onSubmit;
+    membersRef.current = members ?? [];
   });
 
   const editor = useEditor({
@@ -46,6 +53,10 @@ export function CommentEditor({
       StarterKit.configure({ heading: false }),
       Link.configure({ openOnClick: false, autolink: true }),
       Placeholder.configure({ placeholder }),
+      // The getter fires only when the "@" menu looks up members, never during render — the refs
+      // rule can't see that.
+      // eslint-disable-next-line react-hooks/refs
+      Mention.configure({ members: () => membersRef.current }),
     ],
     content: (initial ?? "") as Content,
     // Inline edit takes focus (caret at the end) so typing, Esc and Ctrl/Cmd+Enter go to it;

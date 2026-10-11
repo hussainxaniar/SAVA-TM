@@ -143,6 +143,7 @@ export function MobileTaskBody({
               description={task.description}
               spaceId={task.spaceId}
               onSave={onSaveDescription}
+              members={members}
             />
           </div>
         </div>
@@ -221,7 +222,7 @@ export function MobileTaskBody({
         <div className="px-4">
           <LinkedDocs task={task} />
         </div>
-        <ActivitySection taskId={task.id} me={me} phone />
+        <ActivitySection taskId={task.id} me={me} phone members={members} />
       </div>
       <BottomSheet open={actionsOpen} onOpenChange={setActionsOpen} label="Task actions">
         <BottomSheetOption

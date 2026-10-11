@@ -278,11 +278,12 @@ export function TaskDialog({ spaceId, members, me, taskId, open, onClose, onOpen
                   description={task.description}
                   spaceId={task.spaceId}
                   onSave={(description) => editTask.mutate({ taskId: task.id, description })}
+                  members={members}
                 />
               </div>
               <Subtasks task={task} onOpenTask={onOpenTask} />
               <LinkedDocs task={task} />
-              <ActivitySection taskId={task.id} me={me} />
+              <ActivitySection taskId={task.id} me={me} members={members} />
             </div>
             <PropertiesColumn
               task={task}

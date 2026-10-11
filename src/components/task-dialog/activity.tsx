@@ -10,6 +10,7 @@ import { useAddComment, useDeleteComment, useEditComment, useFeed } from "@/hook
 import { formatActivity, relativeTime } from "@/lib/activity-format";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/tasks/avatar-stack";
+import { Mention } from "@/components/rich-text/mention/mention";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,11 +48,14 @@ export function ActivitySection({
   taskId,
   me,
   phone = false,
+  members,
 }: {
   taskId: string;
   me: UserLite;
   /** Phone task details: no negative margin or left indent, and the composer docks to the bottom. */
   phone?: boolean;
+  /** The space's members: with them, typing "@" opens the mention menu. */
+  members?: readonly UserLite[];
 }) {
   const { data: feed } = useFeed(taskId);
   const addComment = useAddComment(taskId, me);
@@ -83,7 +87,7 @@ export function ActivitySection({
             item.kind === "activity" ? (
               <ActivityRow key={item.id} item={item} />
             ) : (
-              <CommentRow key={item.id} taskId={taskId} comment={item} />
+              <CommentRow key={item.id} taskId={taskId} comment={item} members={members} />
             ),
           )}
           {filter === "comments" && shown.length === 0 && (
@@ -94,6 +98,7 @@ export function ActivitySection({
           <div className="sticky bottom-0 -mx-4 mt-3 border-t border-border bg-background px-3 py-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
             <CommentEditor
               onSubmit={(body) => addComment.mutate({ body, tempId: `temp-${crypto.randomUUID()}` })}
+              members={members}
             />
           </div>
         ) : (
@@ -102,6 +107,7 @@ export function ActivitySection({
             <div className="min-w-0 grow">
               <CommentEditor
                 onSubmit={(body) => addComment.mutate({ body, tempId: `temp-${crypto.randomUUID()}` })}
+                members={members}
               />
             </div>
           </div>
@@ -150,7 +156,15 @@ function ActivityRow({ item }: { item: ActivityItem }) {
   );
 }
 
-function CommentRow({ taskId, comment }: { taskId: string; comment: CommentItem }) {
+function CommentRow({
+  taskId,
+  comment,
+  members,
+}: {
+  taskId: string;
+  comment: CommentItem;
+  members?: readonly UserLite[];
+}) {
   const editComment = useEditComment(taskId);
   const deleteComment = useDeleteComment(taskId);
   const [editing, setEditing] = useState(false);
@@ -165,6 +179,7 @@ function CommentRow({ taskId, comment }: { taskId: string; comment: CommentItem 
           <CommentEditor
             initial={comment.body}
             submitLabel="Save"
+            members={members}
             onSubmit={(body) => {
               editComment.mutate({ commentId: comment.id, body });
               setEditing(false);
@@ -258,6 +273,8 @@ function ReadOnlyBody({ body }: { body: unknown }) {
       StarterKit.configure({ heading: false }),
       Link.configure({ openOnClick: false, autolink: true }),
       Placeholder.configure({ placeholder: "Comment" }),
+      // Without members there is no "@" menu; stored mentions still render (Section 18).
+      Mention,
     ],
     content: (body ?? "") as Content,
     editable: false,

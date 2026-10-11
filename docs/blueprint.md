@@ -24,7 +24,7 @@ We are building a web task manager for our internal team in one weekend: Todoist
 
 ### Non-goals (v1)
 
-Board/Gantt/timeline views, custom fields, time tracking, automations, recurring tasks, goals, dashboards, whiteboards, chat, email notifications, @mention notifications, real-time collaboration, mobile apps, offline mode, billing, i18n/RTL. Agents must not build any of these, even partially. (Exception, added 2026-10-09 at the owner's request: the in-app task notifications of Section 16, and the API tokens / MCP server of Section 15. Email, @mentions and reminders stay non-goals.)
+Board/Gantt/timeline views, custom fields, time tracking, automations, recurring tasks, goals, dashboards, whiteboards, chat, email notifications, @mention notifications, real-time collaboration, mobile apps, offline mode, billing, i18n/RTL. Agents must not build any of these, even partially. (Exception, added 2026-10-09 at the owner's request: the in-app task notifications of Section 16, and the API tokens / MCP server of Section 15. Email and reminders stay non-goals. Since 2026-10-11, at the owner's request: web push (Section 17) and @mentions in comments and task descriptions (Section 18).)
 
 ### Product principles
 
@@ -1323,7 +1323,7 @@ Added after v1 at the owner's request (task "Notification" in the SAVA TM projec
 
 ### 16.1 Decisions
 
-- **In-app, plus web push since Section 17.** No email, no @mentions, no due-soon or overdue reminders (those need a scheduler and are separate tasks). Real-time delivery is not built: the client polls every 30 seconds and when the window regains focus.
+- **In-app, plus web push since Section 17 and @mentions since Section 18.** No email, no due-soon or overdue reminders (those need a scheduler and are separate tasks). Real-time delivery is not built: the client polls every 30 seconds and when the window regains focus.
 - **Involved people only.** The recipients of an event are the task's assignees and its creator, never the actor, and only while they are members of the task's space. Being assigned notifies the new assignee only.
 - **Four types**, each created from the activity row that describes the same event:
 
@@ -1380,7 +1380,7 @@ Services: each of the four types reaches the right people (assignee, creator, bo
 
 ### 16.6 Out of scope
 
-Email, @mentions, reminders, per-type preferences and muting, grouping or digests, real-time updates. (Web push was added later: Section 17.)
+Email, reminders, per-type preferences and muting, grouping or digests, real-time updates. (Added later: web push, Section 17; @mentions, Section 18.)
 
 ## 17. Web push notifications (I-21)
 
@@ -1440,3 +1440,40 @@ Push payload: `{ title, body, url, tag }` where `url` is the notification's link
 ### 17.5 Out of scope
 
 Reminders (need a scheduler), per-type preferences, quiet hours, grouping, a retry queue, marking a notification read when its push is tapped, replacing the bell's 30 second poll, caching or offline use through the service worker.
+
+## 18. Mentions (I-26)
+
+Added at the owner's request (task "Mentions: mention people in comments and descriptions (@name)" in the SAVA TM project, 2026-10-11). Typing "@" in a comment or a task description lists the space's members; the picked person appears as a chip "@Name" and is notified.
+
+### 18.1 Decisions
+
+- **A mention is an inline node** in the Tiptap JSON that comments (`Comment.body`) and descriptions (`Task.description`) already store: `{ type: "mention", attrs: { id: <user id>, label: <name when written> } }`. No new table. Plain text (`bodyText`, MCP output) reads it as `@label`.
+- **One new notification type, `MENTIONED`**, payload `{ in: "comment" | "description" }`. It reads "mentioned you in a comment on <task>" / "mentioned you in the description of <task>" in the bell and in the web push (Section 17 sends it like any other notification).
+- **Recipients**: every mentioned user who is a member of the task's space, involved in the task or not; never the writer.
+- **No double notification**: in a new comment a mentioned person gets `MENTIONED` instead of `COMMENTED`.
+- **Edits notify only new people**: editing a comment or saving a description notifies the users mentioned now who were not mentioned in the previous version, so the description's autosave never repeats one. A task created with a description notifies everyone mentioned in it.
+- **Same transaction** as the write (16.1).
+
+### 18.2 Data
+
+```prisma
+enum NotificationType { ASSIGNED COMMENTED STATUS_CHANGED DUE_DATE_CHANGED MENTIONED }   // migration `mentions`
+// Notification.payload: + in?: "comment" | "description"
+```
+
+`NotificationDTO` gains `mentionIn: "comment" | "description" | null`. The `COMMENT_ADDED` activity payload gains `mentions?: string[]` (user ids) when the comment mentions someone.
+
+### 18.3 Server
+
+- `src/lib/mentions.ts`: `mentionedUserIds(doc)`, `newMentions(before, after)`, `mentionText(attrs)`, `MENTION_TEXT` (the plain-text pattern).
+- `notifications.ts`: `notifyFromActivities` turns `COMMENT_ADDED { mentions }` into `MENTIONED` rows; `notifyMentions(tx, { spaceId, taskId, actorId, userIds, where })` is called by `editComment`, `updateTask` (description) and `createTask`.
+- MCP (15.4): in `add_comment`, `create_task` and `update_task` text, `@[Name](user:<id>)` becomes a mention (ids from `list_members`); reading gives `@Name`.
+
+### 18.4 Browser
+
+- `src/components/rich-text/mention/mention.ts`: the node and the "@" menu (Tiptap suggestion; opens after a space or at a line start, filters by one word of the name with `filterMembers`, Enter / Tab / click insert, Escape closes only the menu). `mention-list.tsx` is the list.
+- Used by the comment composer, the inline comment edit and the description editor, on desktop and on the phone; the read-only comment body renders the chips. Chip style: `.rich-text .mention`.
+
+### 18.5 Out of scope
+
+Mentions in documents and in task titles, mentioning a group or everyone, a "mentions" filter in the bell, updating a chip when the person is renamed, e-mail.

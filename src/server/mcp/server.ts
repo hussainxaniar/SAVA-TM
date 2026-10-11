@@ -166,7 +166,7 @@ export function buildMcpServer(auth: McpAuth): McpServer {
     );
   });
 
-  tool("list_members", "Members of the space, for assigning tasks.", "READ", {}, async () =>
+  tool("list_members", "Members of the space, for assigning tasks and for mentions (@[Name](user:<id>) in comment and description text).", "READ", {}, async () =>
     (await listMembers(ctx, { spaceId })).map((m) => ({ id: m.id, name: m.name, role: m.role })),
   );
 
@@ -425,7 +425,7 @@ export function buildMcpServer(auth: McpAuth): McpServer {
     },
   );
 
-  tool("add_comment", "Adds a comment to a task (plain text).", "WRITE", { taskId: z.string(), text: z.string().min(1) }, async ({ taskId, text }) => {
+  tool("add_comment", "Adds a comment to a task (plain text). To mention and notify a member write @[Name](user:<id>) with an id from list_members.", "WRITE", { taskId: z.string(), text: z.string().min(1) }, async ({ taskId, text }) => {
     await taskOk(taskId);
     const item = await addComment(ctx, { taskId, body: plainToDoc(text) });
     return { id: item.id, createdAt: item.createdAt };

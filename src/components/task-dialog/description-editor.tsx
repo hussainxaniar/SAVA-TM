@@ -7,10 +7,12 @@ import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
+import { Mention } from "@/components/rich-text/mention/mention";
 import { PageToolbar } from "@/components/docs/page-toolbar";
 import { SlashCommand } from "@/components/rich-text/slash/slash-command";
 import { imageEditorProps } from "@/components/rich-text/image-handlers";
 import { imageExtensions } from "@/components/rich-text/resizable-image";
+import type { UserLite } from "@/server/services/types";
 
 /**
  * The dialog's description editor (9.4.3): Tiptap with the selection toolbar, checklists and
@@ -31,14 +33,18 @@ export function DescriptionEditor({
   description,
   spaceId,
   onSave,
+  members,
 }: {
   /** Tiptap JSON from getTask; null when empty. */
   description: unknown;
   /** The task's space, for image uploads. */
   spaceId: string;
   onSave: (description: { type: "doc"; [key: string]: unknown } | null) => void;
+  /** The space's members: with them, typing "@" opens the mention menu. */
+  members?: readonly UserLite[];
 }) {
   const editorRef = useRef<Editor | null>(null);
+  const membersRef = useRef<readonly UserLite[]>(members ?? []);
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
@@ -46,6 +52,10 @@ export function DescriptionEditor({
       TaskItem.configure({ nested: true }),
       Link.configure({ openOnClick: false, autolink: true }),
       Placeholder.configure({ placeholder: "Description" }),
+      // The getter fires only when the "@" menu looks up members, never during render — the refs
+      // rule can't see that.
+      // eslint-disable-next-line react-hooks/refs
+      Mention.configure({ members: () => membersRef.current }),
       ...imageExtensions,
       SlashCommand.configure({ spaceId, taskLinks: false }),
     ],
@@ -69,6 +79,7 @@ export function DescriptionEditor({
   const saveRef = useRef(onSave);
   useEffect(() => {
     saveRef.current = onSave;
+    membersRef.current = members ?? [];
   });
 
   useEffect(() => {
