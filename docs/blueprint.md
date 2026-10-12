@@ -836,7 +836,7 @@ Open tasks assigned to me across the current space, grouped: **Overdue**, **Toda
 ### 9.6 Settings pages
 
 - **Space settings** (opened from the space switcher menu): name; Members table (avatar, name, email, role dropdown, remove); Invite links (create, copy, revoke, uses, expiry).
-- **Project settings:** name, color; Statuses (drag reorder, rename, color, category, delete with replacement picker); Lists (rename, reorder, delete with target picker).
+- **Project settings:** name, color and icon; Statuses (drag reorder, rename, color, icon, category, delete with replacement picker); Lists (rename, reorder, delete with target picker). Since I-25 (2026-10-11) color and icon are chosen in one popover opened from the icon itself: the colors in one row on top, the icons under a divider. A status's popover offers the four fills only for Active statuses (To do and Done have a fixed icon). `Project.icon` holds a key of `src/lib/project-icons.ts` (24 filled Tabler icons, drawn in the project's color; null = folder); the project icon replaces the color square in the sidebar and in the breadcrumbs (list header, task dialog, doc header, and the phone's equivalents). Lists and docs keep outlined icons.
 - **User → Integrations** (`/s/[spaceId]/integrations`, from the user menu): Google Calendar connect/disconnect, connected email, calendar used.
 
 ### 9.7 Keyboard shortcuts

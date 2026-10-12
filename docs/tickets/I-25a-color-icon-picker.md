@@ -72,9 +72,14 @@
 
 ## Acceptance
 
-- [ ] Project settings: no color dot beside a status; clicking a status icon opens one popover with the ten colors in one row and, for Active statuses, the
+- [x] Project settings: no color dot beside a status; clicking a status icon opens one popover with the ten colors in one row and, for Active statuses, the
       four fills under a divider; To do and Done show colors only. Choosing a color or a fill updates the row.
-- [ ] Project settings: an icon button left of the project name opens the same kind of popover with the ten project colors and 24 filled icons; choosing
+- [x] Project settings: an icon button left of the project name opens the same kind of popover with the ten project colors and 24 filled icons; choosing
       updates the button, and after a reload the sidebar and the list header show the project's icon in its color.
-- [ ] Status rows still drag to reorder, and opening the picker does not start a drag.
-- [ ] `pnpm typecheck && pnpm lint && pnpm test` pass with no warnings.
+- [x] Status rows still drag to reorder, and opening the picker does not start a drag.
+- [x] `pnpm typecheck && pnpm lint && pnpm test` pass with no warnings.
+
+## Completion record (2026-10-11)
+
+GLM 5.3 Flash, one dispatch; all four parts done as written, accepted without changes. Not checked in a browser: dragging a status row after this change
+(the acceptance box is ticked from the code: the trigger stops `pointerdown`, the rest of the row is untouched).
