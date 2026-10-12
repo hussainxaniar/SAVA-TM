@@ -105,13 +105,13 @@ export async function getDocView(ctx: Ctx, input: { docId: string; pageId: strin
   await requireMember(ctx.userId, spaceId);
   const doc = await db.doc.findUniqueOrThrow({
     where: { id: input.docId },
-    select: { id: true, title: true, projectId: true, spaceId: true, archivedAt: true, project: { select: { name: true, color: true } } },
+    select: { id: true, title: true, projectId: true, spaceId: true, archivedAt: true, project: { select: { name: true, color: true, icon: true } } },
   });
   if (doc.archivedAt) throw notFound("Doc");
   const page = await getPage(ctx, { pageId: input.pageId });
   if (page.docId !== doc.id) throw notFound("Page");
   return {
-    doc: { id: doc.id, title: doc.title, projectId: doc.projectId, spaceId: doc.spaceId, projectName: doc.project.name, projectColor: doc.project.color },
+    doc: { id: doc.id, title: doc.title, projectId: doc.projectId, spaceId: doc.spaceId, projectName: doc.project.name, projectColor: doc.project.color, projectIcon: doc.project.icon },
     tree: await treeOf(doc.id),
     page,
   };

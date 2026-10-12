@@ -104,7 +104,7 @@ export type TaskDetailDTO = TaskRowDTO & {
   projectId: string;
   spaceId: string;
   /** For the task dialog's breadcrumb and the Move to… / Add to list… pickers (active lists, in order). */
-  project: { id: string; name: string; color: string; lists: { id: string; name: string }[] };
+  project: { id: string; name: string; color: string; icon: string | null; lists: { id: string; name: string }[] };
   /** The project's statuses in position order (the dialog's status menu). */
   statuses: StatusDTO[];
   homeList: { id: string; name: string };
@@ -140,7 +140,7 @@ export type TaskLabelDTO = {
 export type ListViewDTO = {
   list: { id: string; name: string; icon: string | null; subtaskDisplay: "NESTED" | "SEPARATE"; projectId: string };
   /** lists: the project's active lists in order (the Move to… / Add to list… pickers). */
-  project: { id: string; spaceId: string; name: string; color: string; lists: { id: string; name: string }[] };
+  project: { id: string; spaceId: string; name: string; color: string; icon: string | null; lists: { id: string; name: string }[] };
   statuses: StatusDTO[];
   tasks: TaskRowDTO[];
 };
@@ -275,7 +275,7 @@ export type DocPageDTO = {
 
 /** Everything the doc view needs for its first paint. */
 export type DocViewDTO = {
-  doc: { id: string; title: string; projectId: string; spaceId: string; projectName: string; projectColor: string };
+  doc: { id: string; title: string; projectId: string; spaceId: string; projectName: string; projectColor: string; projectIcon: string | null };
   tree: PageTreeNodeDTO[];
   page: DocPageDTO;
 };

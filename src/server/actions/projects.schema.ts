@@ -15,7 +15,7 @@ export const updateProjectSchema = z.object({
   projectId: id,
   name: name.optional(),
   color: color.optional(),
-  icon: z.string().trim().max(16).nullable().optional(),
+  icon: z.string().trim().max(32).nullable().optional(),
 });
 
 /** beforeId = item now directly above the moved one; afterId = directly below. See services/ordering.ts. */

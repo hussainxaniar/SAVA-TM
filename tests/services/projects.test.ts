@@ -29,11 +29,11 @@ const order = async () => (await getSidebar(as(s.users.member.id), { spaceId: s.
 describe("updateProject", () => {
   it("lets any member rename, recolor and set an icon", async () => {
     const { A } = await projects(["A"]);
-    await updateProject(as(s.users.member.id), { projectId: A, name: " Alpha ", color: "#DC2626", icon: "🚀" });
+    await updateProject(as(s.users.member.id), { projectId: A, name: " Alpha ", color: "#DC2626", icon: "bolt" });
     await expect(db.project.findUniqueOrThrow({ where: { id: A } })).resolves.toMatchObject({
       name: "Alpha",
       color: "#DC2626",
-      icon: "🚀",
+      icon: "bolt",
     });
     await updateProject(as(s.users.member.id), { projectId: A, icon: null });
     expect((await db.project.findUniqueOrThrow({ where: { id: A } })).icon).toBeNull();
@@ -44,7 +44,7 @@ describe("updateProject", () => {
     const m = as(s.users.member.id);
     await expect(updateProject(m, { projectId: A, name: "  " })).rejects.toMatchObject({ code: "VALIDATION" });
     await expect(updateProject(m, { projectId: A, color: "blue" })).rejects.toMatchObject({ code: "VALIDATION" });
-    await expect(updateProject(m, { projectId: A, icon: "x".repeat(17) })).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(updateProject(m, { projectId: A, icon: "🚀" })).rejects.toMatchObject({ code: "VALIDATION" });
     const outsider = await makeUser();
     await expect(updateProject(as(outsider.id), { projectId: A, name: "X" })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });

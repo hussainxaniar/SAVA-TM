@@ -445,6 +445,7 @@ describe("sidebar open counts and list view project", () => {
       spaceId: s.space.id,
       name: "P",
       color: "#64748B",
+      icon: null,
       lists: [
         { id: general, name: "General" },
         { id: other, name: "Other" },
@@ -462,6 +463,7 @@ describe("getTask dialog context", () => {
       id: projectId,
       name: "P",
       color: expect.any(String),
+      icon: null,
       lists: [
         { id: general, name: "General" },
         { id: other, name: "Other" },

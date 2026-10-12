@@ -1,3 +1,4 @@
+import { isProjectIconKey } from "@/lib/project-icons";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { AppError } from "../errors";
@@ -9,7 +10,6 @@ import type { Ctx, ProjectSettingsDTO, SidebarDTO } from "./types";
 import { checkColor, cleanName } from "./util";
 
 const DEFAULT_PROJECT_COLOR = "#64748B";
-const MAX_ICON_LENGTH = 16; // one emoji, allowing multi-codepoint sequences
 
 /**
  * Section 8.3 [A]. Any member may create a project (7.3). New projects get the default
@@ -89,8 +89,9 @@ export async function updateProject(
     data.color = input.color;
   }
   if (input.icon !== undefined) {
+    // I-25: a key of the project icon set (src/lib/project-icons.ts); null goes back to the default.
     const icon = input.icon?.trim() || null;
-    if (icon && icon.length > MAX_ICON_LENGTH) throw new AppError("VALIDATION", "Icon must be a single emoji");
+    if (icon && !isProjectIconKey(icon)) throw new AppError("VALIDATION", "Unknown icon");
     data.icon = icon;
   }
   if (Object.keys(data).length === 0) return;
