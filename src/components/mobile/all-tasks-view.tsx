@@ -11,6 +11,7 @@ import {
 } from "@tabler/icons-react";
 import { ScreenHeader, HeaderIconButton } from "@/components/mobile/screen-header";
 import { ListIcon } from "@/components/list-icon";
+import { ProjectIcon } from "@/components/project-icon";
 import { NewProjectDialog } from "@/components/sidebar/new-project-dialog";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import type { SidebarDTO } from "@/server/services/types";
@@ -83,10 +84,7 @@ export function AllTasksView({
                 ) : (
                   <IconChevronRight className="size-5 shrink-0 text-muted-foreground" />
                 )}
-                <span
-                  className="size-2.5 shrink-0 rounded-[3px]"
-                  style={{ backgroundColor: project.color }}
-                />
+                <ProjectIcon icon={project.icon} color={project.color} className="size-4" />
                 <span className="min-w-0 flex-1 truncate text-left text-base font-semibold text-foreground">
                   {project.name}
                 </span>

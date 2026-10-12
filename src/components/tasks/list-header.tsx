@@ -8,6 +8,7 @@ import { IconDots } from "@tabler/icons-react";
 import { toast } from "sonner";
 import { ListIcon } from "@/components/list-icon";
 import { ListIconGrid } from "@/components/list-icon-picker";
+import { ProjectIcon } from "@/components/project-icon";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -104,10 +105,7 @@ export function ListHeader({
     <header className="w-full border-b border-border bg-sidebar/50 pb-4">
       <div className="mx-auto w-full max-w-[928px] px-4 pt-5 md:px-6">
         <div className="flex h-5 items-center gap-1.5">
-          <span
-            className="size-2 shrink-0 rounded-[2px]"
-            style={{ backgroundColor: data.project.color }}
-          />
+          <ProjectIcon icon={data.project.icon} color={data.project.color} className="size-3.5" />
           <Link
             href={`/s/${spaceId}/p/${data.project.id}`}
             className="text-[13px] text-muted-foreground hover:underline"

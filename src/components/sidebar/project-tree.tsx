@@ -31,6 +31,7 @@ import {
   IconListDetails,
 } from "@tabler/icons-react";
 import { ListIcon } from "@/components/list-icon";
+import { ProjectIcon } from "@/components/project-icon";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -418,14 +419,7 @@ function ProjectRow({
               href={projectHref}
               className="flex h-8 min-w-0 grow items-center gap-1.5 text-sm font-medium text-foreground"
             >
-              {project.icon ? (
-                <span className="mx-1 shrink-0 text-sm">{project.icon}</span>
-              ) : (
-                <span
-                  className="mx-1 size-2 shrink-0 rounded-[2px]"
-                  style={{ backgroundColor: project.color }}
-                />
-              )}
+              <ProjectIcon icon={project.icon} color={project.color} className="mx-0.5 size-4" />
               <span className="truncate">{project.name}</span>
             </Link>
             <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>

@@ -5,6 +5,7 @@ import { DocTitle } from "@/components/docs/doc-title";
 import { PageEditor } from "@/components/docs/page-editor";
 import { PageTree } from "@/components/docs/page-tree";
 import { MobileDocView } from "@/components/mobile/doc-view";
+import { ProjectIcon } from "@/components/project-icon";
 import { useIsMobile } from "@/hooks/use-media-query";
 import { usePageTree } from "@/hooks/use-doc";
 import type { DocViewDTO, UserLite } from "@/server/services/types";
@@ -36,10 +37,7 @@ export function DocView(props: DocViewProps) {
       <header className="w-full shrink-0 border-b border-border bg-sidebar/50 pb-4">
         <div className="mx-auto w-full max-w-[880px] px-4 pt-5 md:px-6">
           <div className="flex h-5 items-center gap-1.5">
-            <span
-              className="size-2 shrink-0 rounded-[2px]"
-              style={{ backgroundColor: doc.projectColor }}
-            />
+            <ProjectIcon icon={doc.projectIcon} color={doc.projectColor} className="size-3.5" />
             <Link
               href={`/s/${doc.spaceId}/p/${doc.projectId}`}
               className="text-[13px] text-muted-foreground hover:underline"

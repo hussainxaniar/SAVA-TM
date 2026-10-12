@@ -28,7 +28,7 @@ export default async function ProjectSettingsPage({
   return (
     <div className="mx-auto max-w-[880px] space-y-10 px-4 py-8 md:px-6">
       <h1 className="text-xl font-semibold tracking-tight">Project settings</h1>
-      <ProjectDetailsForm projectId={projectId} name={settings.project.name} color={settings.project.color} />
+      <ProjectDetailsForm projectId={projectId} name={settings.project.name} color={settings.project.color} icon={settings.project.icon} />
       <StatusesEditor projectId={projectId} statuses={settings.statuses} canEdit={can(role, "editStatuses")} />
       <ListsEditor
         spaceId={spaceId}

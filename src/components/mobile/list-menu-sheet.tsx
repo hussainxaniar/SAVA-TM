@@ -8,6 +8,7 @@ import {
   BottomSheetAction,
   BottomSheetOption,
 } from "@/components/ui/bottom-sheet";
+import { ProjectIcon } from "@/components/project-icon";
 import { useRenameList, useSetSubtaskDisplay } from "@/hooks/use-list-view";
 import { cn } from "@/lib/utils";
 import type { ListViewDTO } from "@/server/services/types";
@@ -60,10 +61,7 @@ export function ListMenuSheet({
       onOpenChange={close}
       title={
         <span className="flex min-w-0 items-center gap-2">
-          <span
-            className="size-2 shrink-0 rounded-[2px]"
-            style={{ backgroundColor: data.project.color }}
-          />
+          <ProjectIcon icon={data.project.icon} color={data.project.color} className="size-4" />
           <span className="truncate">{data.list.name}</span>
         </span>
       }

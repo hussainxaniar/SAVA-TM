@@ -29,6 +29,7 @@ import {
 } from "@/hooks/use-task";
 import { useTaskOrder } from "@/lib/task-nav";
 import { MobileTaskBody } from "@/components/mobile/task-body";
+import { ProjectIcon } from "@/components/project-icon";
 import { StatusControl } from "@/components/tasks/status-icon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -346,11 +347,7 @@ function Header({
       <nav className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] text-muted-foreground">
         {task && (
           <>
-            <span
-              aria-hidden
-              className="size-2 shrink-0 rounded-[2px]"
-              style={{ backgroundColor: task.project.color }}
-            />
+            <ProjectIcon icon={task.project.icon} color={task.project.color} className="size-3.5" />
             <Link
               href={`/s/${task.spaceId}/p/${task.projectId}`}
               className="truncate hover:text-foreground"

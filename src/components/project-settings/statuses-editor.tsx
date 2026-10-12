@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { IconCheck, IconTrash } from "@tabler/icons-react";
+import { IconTrash } from "@tabler/icons-react";
 import { StatusGlyph, statusGlyphKind } from "@/components/tasks/status-icon";
 import {
   AlertDialog,
@@ -16,13 +16,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -48,6 +41,7 @@ import {
   updateStatusSchema,
 } from "@/server/actions/statuses.schema";
 import type { ProjectSettingsDTO } from "@/server/services/types";
+import { ColorIconPicker } from "./color-icon-picker";
 import { SortableRow, SortableRows } from "./sortable-rows";
 
 export type StatusesEditorProps = {
@@ -122,44 +116,6 @@ function StatusIconOptions({
   );
 }
 
-/** The ACTIVE row's icon picker: the trigger shows the status's glyph, the popup the fill options. */
-function StatusIconPicker({ status, all }: { status: StatusRow; all: readonly StatusRow[] }) {
-  const [open, setOpen] = useState(false);
-
-  async function setIcon(key: StatusIconKey) {
-    setOpen(false);
-    const res = await updateStatusAction({ statusId: status.id, icon: key });
-    if (!res.ok) toast.error(res.error.message);
-  }
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <button
-            type="button"
-            aria-label="Status icon"
-            className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-          />
-        }
-      >
-        <StatusGlyph status={status} statuses={all} size={18} />
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-fit">
-        <StatusIconOptions
-          color={status.color}
-          current={
-            status.icon && isStatusIconKey(status.icon)
-              ? status.icon
-              : fallbackIconKey(status, all)
-          }
-          onSelect={(key) => void setIcon(key)}
-        />
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 function StatusRowItem({
   status,
   others,
@@ -204,6 +160,11 @@ function StatusRowItem({
     if (!res.ok) toast.error(res.error.message);
   }
 
+  async function setIcon(key: StatusIconKey) {
+    const res = await updateStatusAction({ statusId: status.id, icon: key });
+    if (!res.ok) toast.error(res.error.message);
+  }
+
   async function onCategoryChange(value: Category | null) {
     if (!value) return;
     const res = await updateStatusAction({ statusId: status.id, category: value });
@@ -242,43 +203,26 @@ function StatusRowItem({
 
   return (
     <SortableRow id={status.id}>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <button
-              type="button"
-              aria-label="Color"
-              className="size-4 shrink-0 rounded-full ring-1 ring-black/10 dark:ring-white/15"
-              style={{ backgroundColor: status.color }}
-            />
-          }
-        />
-        <DropdownMenuContent>
-          <DropdownMenuGroup>
-            {STATUS_COLORS.map((c) => (
-              <DropdownMenuItem
-                key={c.value}
-                className="gap-2"
-                onClick={() => void setColor(c.value)}
-              >
-                <span
-                  className="size-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: c.value }}
-                />
-                {c.name}
-                {status.color === c.value && <IconCheck className="ml-auto" />}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {status.category === "ACTIVE" ? (
-        <StatusIconPicker status={status} all={allStatuses} />
-      ) : (
-        <span className="flex size-6 shrink-0 items-center justify-center">
-          <StatusGlyph status={status} statuses={allStatuses} size={18} />
-        </span>
-      )}
+      <ColorIconPicker
+        label="Color and icon"
+        triggerClassName="flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-pill data-[popup-open]:bg-pill"
+        trigger={<StatusGlyph status={status} statuses={allStatuses} size={18} />}
+        colors={STATUS_COLORS}
+        color={status.color}
+        onColorChange={(v) => void setColor(v)}
+      >
+        {status.category === "ACTIVE" && (
+          <StatusIconOptions
+            color={status.color}
+            current={
+              status.icon && isStatusIconKey(status.icon)
+                ? status.icon
+                : fallbackIconKey(status, allStatuses)
+            }
+            onSelect={(key) => void setIcon(key)}
+          />
+        )}
+      </ColorIconPicker>
       {editing ? (
         <Input
           value={draft}
@@ -443,8 +387,8 @@ export function StatusesEditor({ projectId, statuses, canEdit }: StatusesEditorP
     <section className="space-y-4">
       <h2 className="text-base font-semibold">Statuses</h2>
       <p className="text-sm text-muted-foreground">
-        Statuses belong to this project. It always keeps at least one To do and
-        one Done status.
+        Drag to reorder. Click a status icon to change its color and icon. A project
+        always keeps at least one To do and one Done status.
       </p>
       {canEdit ? (
         <div className="space-y-4">

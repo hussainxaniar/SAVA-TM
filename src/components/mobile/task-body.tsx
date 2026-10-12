@@ -14,6 +14,7 @@ import { ActivitySection } from "@/components/task-dialog/activity";
 import { DescriptionEditor } from "@/components/task-dialog/description-editor";
 import { LinkedDocs } from "@/components/task-dialog/linked-docs";
 import { TitleEditor } from "@/components/task-dialog/task-dialog";
+import { ProjectIcon } from "@/components/project-icon";
 import { AssigneesSheet, DueDateSheet, PrioritySheet } from "@/components/mobile/task-pickers";
 import { MobileSubtasks } from "@/components/mobile/task-subtasks";
 import { Avatar } from "@/components/tasks/avatar-stack";
@@ -95,11 +96,7 @@ export function MobileTaskBody({
           <IconChevronDown aria-hidden className="size-6" stroke={2} />
         </button>
         <nav className="flex min-w-0 flex-1 items-center gap-1.5 text-sm text-muted-foreground">
-          <span
-            aria-hidden
-            className="size-2 shrink-0 rounded-[2px]"
-            style={{ backgroundColor: task.project.color }}
-          />
+          <ProjectIcon icon={task.project.icon} color={task.project.color} className="size-4" />
           <span className="min-w-0 truncate">
             {task.project.name}/{task.homeList.name}
           </span>

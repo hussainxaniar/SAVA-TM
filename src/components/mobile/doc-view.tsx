@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { IconChevronLeft, IconFileText, IconListTree, IconPlus } from "@tabler/icons-react";
 import { DocTitle } from "@/components/docs/doc-title";
 import { PageEditor } from "@/components/docs/page-editor";
+import { ProjectIcon } from "@/components/project-icon";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { HeaderIconButton } from "@/components/mobile/screen-header";
 import { useCreatePage } from "@/hooks/use-doc";
@@ -61,10 +62,7 @@ export function MobileDocView({
       </nav>
       <div className="border-b border-border px-4 pb-2 pt-1">
         <div className="flex h-5 items-center gap-1.5">
-          <span
-            className="size-2 shrink-0 rounded-[2px]"
-            style={{ backgroundColor: doc.projectColor }}
-          />
+          <ProjectIcon icon={doc.projectIcon} color={doc.projectColor} className="size-4" />
           <p className="text-[13px] text-muted-foreground">{doc.projectName}</p>
         </div>
         <div className="mt-1 flex items-center">
