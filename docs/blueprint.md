@@ -179,6 +179,7 @@ export class AppError extends Error {
 - Reads in pages use Server Components calling services directly (with the session user) for first paint.
 - Interactive lists (task list, task dialog, calendar) hydrate into TanStack Query with query keys `['tasks', listId]`, `['task', taskId]`, `['timeblocks', rangeStart, rangeEnd]`.
 - Every task mutation uses `onMutate` optimistic update + rollback on error + invalidate on settle.
+- No live data sync (no WebSocket/SSE; added 2026-10-11, owner's choice of the simplest option): the list view, My Tasks, the open task and its feed, and the calendar refetch every 15 s (`LIVE_REFETCH_MS`, `src/lib/live-refetch.ts`) while the tab is visible, so changes by teammates or an AI through MCP appear without a reload. Doc pages are not polled.
 - Toasts (sonner) for errors only. Success is silent.
 
 ### Naming and style
@@ -568,7 +569,7 @@ All members of a space see everything in that space. There is no per-project pri
 
 ### 7.1 Authentication
 
-- Better Auth with email/password (min 8 chars, email verification off in v1) and Google social sign-in. Built-in rate limiting stays on.
+- Better Auth with email/password (min 8 chars, email verification off in v1) and Google social sign-in. Built-in rate limiting stays on. New accounts need an invite (7.2.6).
 - Session cookie; `src/proxy.ts` (Next 16's rename of `middleware.ts`) redirects unauthenticated requests under `/(app)` to `/sign-in?next=<path>`.
 - `getSessionUser()` in `src/server/auth.ts` returns `{ id, name, email, image }` or throws `UNAUTHENTICATED`.
 - Google sign-in requests only `openid email profile`. Calendar access is a separate, later consent (Section 10), so people can use the app without granting calendar access.
@@ -580,6 +581,7 @@ All members of a space see everything in that space. There is no per-project pri
 3. Opening an invite: signed-out users go through sign-in/up and return to the invite; signed-in users see "Join \<space>" and confirm. Expired, revoked or used-up invites show a clear error.
 4. Joining when already a member is a no-op redirect to the space.
 5. The last OWNER cannot leave or be demoted. Ownership transfers by promoting another member to OWNER first.
+6. **Sign-up is invite-only** (added 2026-10-11 at the owner's request). A new account, by email or Google, is created only when the request carries the token of a usable invite (not expired, revoked or used up): `src/proxy.ts` stores it in the `sava_invite` cookie when `/invite/<token>` is opened, and a Better Auth `user.create.before` hook (`src/server/auth.ts`) checks it with `signUpAllowed` (`spaces.ts`), throwing `invite_only` otherwise (Google comes back to `/sign-in?error=invite_only`). The first account of an empty database needs no invite. Existing accounts sign in as before. `/sign-up` without an invite explains this instead of showing the form, and sign-in offers "Create an account" only on the way to an invite.
 
 ### 7.3 Role matrix
 
@@ -870,7 +872,7 @@ A task can be scheduled into any number of time slots (`TimeBlock`s). Each slot 
 ### 10.1 Calendar page (`/s/[spaceId]/calendar`)
 
 - FullCalendar with `timeGridWeek` (default), `timeGridDay`, `dayGridMonth`. Week starts Monday; the user's browser time zone is used and sent with every write.
-- **Left rail "My tasks"** (`listCalendarTasks`): every open task assigned to me, filterable by project; a task keeps its row after it is scheduled, so it can be dragged into more slots. Rows with no upcoming slot come first, then scheduled ones by their next slot; a scheduled row shows a clock icon and that slot ("Thu 10:00"). Rows are draggable into the grid via FullCalendar's `Draggable`.
+- **Left rail "My tasks"** (`listCalendarTasks`): every open task assigned to me, filterable by project; a task keeps its row after it is scheduled, so it can be dragged into more slots. Rows with no upcoming slot come first, then scheduled ones by their next slot (`orderRailTasks`, `src/lib/calendar-rail.ts`, also applied to the optimistic update after a drop so the row doesn't jump when the refetch lands); a scheduled row shows a clock icon and that slot ("Thu 10:00"). Rows are draggable into the grid via FullCalendar's `Draggable`.
 - **Drop** a task on the grid → `createTimeBlock` with a 60-minute default. Dropping the same task again creates another block, so one task can occupy several slots.
 - **Drag** a block to move it, **resize** its bottom edge to change duration (15-minute snap). Both call `updateTimeBlock`.
 - **Click** a block → opens the task dialog. Block popover `⋯` → "Remove from calendar" (`deleteTimeBlock`).

@@ -1,5 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createSpace, gotoList, openRowMenu, openTask, PASSWORD, quickAdd, row, sidebar, signUp, uniqueEmail } from "./helpers";
+import {
+  createSpace,
+  gotoList,
+  makeBootstrapInvite,
+  openRowMenu,
+  openTask,
+  PASSWORD,
+  quickAdd,
+  row,
+  sidebar,
+  signUp,
+  uniqueEmail,
+} from "./helpers";
 
 // Section 13.2: the nine smoke flows. They build on each other (one user, one space), so they run in order.
 test.describe.configure({ mode: "serial" });
@@ -16,7 +28,10 @@ test.afterAll(async () => {
 });
 
 test("1. sign up, create a space and see Getting started", async () => {
-  await signUp(page, "E2E Owner", ownerEmail);
+  await signUp(page, "E2E Owner", ownerEmail, await makeBootstrapInvite());
+  // Signed up without joining the bootstrap space: "/" offers "Create your space".
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Create your space" })).toBeVisible();
   await createSpace(page, "E2E Space");
   await expect(sidebar(page).getByRole("link", { name: "Getting started" })).toBeVisible();
   await expect(sidebar(page).getByRole("link", { name: "General" })).toBeVisible();
@@ -118,8 +133,7 @@ test("7. an invite link lets a second user join and see the same project", async
 
   const ctx = await browser.newContext();
   const guest = await ctx.newPage();
-  await signUp(guest, "E2E Guest", uniqueEmail("guest"));
-  await guest.goto(inviteUrl);
+  await signUp(guest, "E2E Guest", uniqueEmail("guest"), inviteUrl);
   await guest.getByRole("button", { name: "Join E2E Space" }).click();
   await guest.waitForURL(/\/s\//);
   await expect(sidebar(guest).getByRole("link", { name: "Getting started" })).toBeVisible();
@@ -146,7 +160,14 @@ test("8. calendar: dragging unscheduled tasks into the week creates blocks", asy
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   });
   const column = page.locator(`.fc-timegrid-col[data-date="${tomorrow}"]`);
-  if (!(await column.count())) await page.getByRole("button", { name: "Next", exact: true }).click(); // today is the week's last day (exact: the dev tools button is "Open Next.js Dev Tools")
+  // When today is the week's last day, tomorrow is in next week. The calendar opens on the current
+  // week (also after a reload), so wait for the grid and step forward if tomorrow isn't in it.
+  const showTomorrow = async () => {
+    await expect(page.locator(".fc-timegrid-col[data-date]").first()).toBeVisible();
+    if (!(await column.count())) await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(column).toBeVisible();
+  };
+  await showTomorrow();
 
   const drop = async (title: string, time: string) => {
     const src = await rail.getByText(title).boundingBox();
@@ -161,14 +182,17 @@ test("8. calendar: dragging unscheduled tasks into the week creates blocks", asy
   };
   await drop("Plan sprint", "10:00:00");
   await expect(page.locator(".fc-event").filter({ hasText: "Plan sprint" })).toBeVisible();
-  await expect(rail.getByText("Plan sprint")).toBeVisible(); // a scheduled task stays on the rail (it can take more slots)
+  // A scheduled task stays on the rail (it can take more slots). Wait until its row shows the slot:
+  // the rail has then refetched and re-sorted (unscheduled first), so the next drag grabs the right row.
+  await expect(rail.locator("[data-task-id]").filter({ hasText: "Plan sprint" })).toContainText("10:00");
   await drop("Review budget", "14:00:00");
   await expect(page.locator(".fc-event").filter({ hasText: "Review budget" })).toBeVisible();
+  // The block shows at once (optimistic); the rail shows the slot only after the server saved it.
+  // Reloading before that would abort the save.
+  await expect(rail.locator("[data-task-id]").filter({ hasText: "Review budget" })).toContainText("14:00");
 
   await page.reload();
-  // The reload shows this week again: on the week's last day tomorrow is on the next one.
-  await expect(page.locator(".fc-timegrid-col").first()).toBeVisible();
-  if (!(await column.count())) await page.getByRole("button", { name: "Next", exact: true }).click();
+  await showTomorrow();
   await expect(page.locator(".fc-event").filter({ hasText: /Plan sprint|Review budget/ })).toHaveCount(2);
 });
 

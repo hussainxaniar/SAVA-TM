@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LIVE_REFETCH_MS } from "@/lib/live-refetch";
 import { toast } from "sonner";
 import { comparePositions, positionBetween } from "@/lib/position";
 import type { ActionResult } from "@/server/actions/action";
@@ -72,6 +73,7 @@ export function useListView(listId: string, initialData: ListViewDTO) {
     },
     initialData,
     refetchOnMount: () => (isListDirty(listId) ? "always" : true),
+    refetchInterval: LIVE_REFETCH_MS,
   });
 }
 
