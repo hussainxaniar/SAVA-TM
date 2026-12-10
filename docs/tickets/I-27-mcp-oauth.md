@@ -1,8 +1,8 @@
 # I-27 · OAuth sign-in for the MCP server (Gemini web app and other chat apps)
 
-**Sava TM task:** not created yet
+**Sava TM task:** "OAuth sign-in for the MCP server (Gemini web app and other chat apps)" (SAVA TM, Features)
 **Model:** A (auth, schema, services), I for the consent and settings UI · **Blueprint:** Section 15 (15.1 names OAuth as the later step) · **Branch:** `develop`
-**State:** written 2026-12-08, not started.
+**State:** built and tested locally 2026-12-09 on `develop`, not pushed; **not yet tried with the real Gemini app**; review by the Reviewer role (Opus) pending.
 
 ## The request
 
@@ -15,20 +15,22 @@ nothing to enter.
 Paste `https://tm.sava.af/api/mcp` into a chat app, sign in to Sava TM, choose a space and Read-only or Read and write, and approve. The
 connection is listed under Integrations, AI access, and can be revoked there. Personal API tokens keep working unchanged.
 
-## Step 0: confirm before building
+## Step 0 findings (2026-12-09)
 
-1. What Gemini actually sends, from Google's current documentation and a test against a server we know: dynamic client registration, a client id
-   metadata document, or a hand-entered Client ID and secret; scopes; the `resource` parameter; the redirect URI.
-2. Library or own code. `better-auth` (installed 1.7.6) is already the sign-in layer. Check whether its OAuth provider package supports what step 0.1
-   finds and what it needs in the schema. A new dependency is allowed by this ticket only for that package. Record the choice and the reason here.
-3. Whether the owner's Gemini account has Custom apps (the screenshot shows it does) and whether a connection made on the web also works on the phone.
+- Google's documentation (developers.google.com/connected-apps/mcp/oauth): authorization code with PKCE, server metadata with a `registration_endpoint`
+  (the Gemini app registers itself), six redirect forms on `oauth-redirect*.googleusercontent.com` (`/r/…`, `/a/…`), and the same refresh token returned
+  on refresh. It says nothing about the client authentication method or the `resource` parameter, so the server accepts all three methods and a
+  secret by header or body.
+- **Own code, not a library:** better-auth's OAuth provider package needs better-auth 1.7.30 (installed 1.7.6) and does not bind a grant to one space with
+  READ/WRITE. No new dependency.
 
 ## Decisions
 
 1. **Authorization code flow with PKCE (S256) only.** No implicit or password grant.
 2. **A grant is like a token today:** one user, one space, `READ` or `WRITE`, no new roles. Membership is re-checked on every call.
-3. **Secrets are stored hashed.** Access tokens are short-lived (1 hour); refresh tokens rotate, and reuse of an old one revokes the grant.
-4. **Redirect URIs are matched exactly** against the registered ones; `https` only.
+3. **Secrets are stored hashed.** Access tokens live 1 hour. Changed after step 0: a client with a secret keeps its refresh token (Google requires it); a
+   public client's rotates and reuse revokes the grant. Both expire after 90 days without use.
+4. **Redirect URIs are matched exactly** against the registered ones; only known chat apps (Gemini, Claude, ChatGPT) may register (blueprint 19.1).
 5. **Consent is always shown** on a signed-in session, with the client's name and redirect host, and is protected against CSRF. A client's name is
    untrusted text.
 6. **Signing in does not create accounts.** Invite-only sign-up (7.2.6) stays as it is.
@@ -54,11 +56,24 @@ Check `originAllowed` in `src/server/mcp/handler.ts`: it rejects a foreign `Orig
 ## Acceptance
 
 - [ ] Gemini web app connects with the URL alone (or, if step 0 shows it cannot register itself, with a Client ID and secret created in Sava TM) and lists projects
-- [ ] A Read-only grant cannot write
-- [ ] Revoking the grant, or removing the member from the space, stops access on the next call
-- [ ] Wrong PKCE verifier, reused code, expired code, unlisted redirect URI and reused refresh token are all refused (tests)
-- [ ] Existing `sava_pat_` connections work unchanged
-- [ ] `pnpm typecheck && pnpm lint && pnpm test`
+- [x] A Read-only grant cannot write
+- [x] Revoking the grant, or removing the member from the space, stops access on the next call
+- [x] Wrong PKCE verifier, reused code, expired code, unlisted redirect URI and reused refresh token are all refused (tests)
+- [x] Existing `sava_pat_` connections work unchanged
+- [x] `pnpm typecheck && pnpm lint && pnpm test`
 - [ ] Reviewed by the Reviewer role; security review of the auth diff
 
 The Gemini check needs a public HTTPS address, so it can only be done after a deploy (or through a staging address).
+
+## Completion record (2026-12-09)
+
+- **Models:** architect part by Claude Sonnet 5.5 (CLAUDE.md names Opus for this role; hence the pending Opus review). UI by GLM 5.3 Flash, one dispatch
+  (`I-27a-oauth-ui.md`).
+- **Review fixes to the UI:** a misplaced doc comment; the connected app's name wrapping against its badge.
+- **Checks:** typecheck, lint, 390 tests, production build, e2e 11/11.
+- **Browser (local, seed user, Google's callback intercepted):** metadata, 401 pointer, registration, signed-out redirect to sign-in and back, consent at
+  desktop and phone width, Allow, code exchange, `list_projects` with the access token, Connected apps, Disconnect then 401, Cancel, unknown client;
+  no console errors.
+- **Not verified:** the real Gemini, Claude or ChatGPT apps (needs the deploy); the Claude and ChatGPT callback addresses are from memory, not checked
+  against their documentation; Google sign-in on the way to the consent page.
+

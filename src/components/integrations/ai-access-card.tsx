@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { format, formatDistanceToNow } from "date-fns";
 import { IconSparkles } from "@tabler/icons-react";
 import { toast } from "sonner";
@@ -18,8 +18,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { revokeApiTokenAction } from "@/server/actions/api-tokens";
-import type { ApiTokenDTO } from "@/server/services/types";
+import type { ApiTokenDTO, OAuthGrantDTO } from "@/server/services/types";
 import { CreateTokenDialog } from "./ai-access-secret";
+import { ConnectedApps } from "./connected-apps";
 
 const scopeLabels: Record<ApiTokenDTO["scope"], string> = {
   READ: "Read-only",
@@ -93,9 +94,27 @@ function TokenRow({ token }: { token: ApiTokenDTO }) {
   );
 }
 
-/** AI access on the Integrations page (15.5): the user's API tokens, with create and revoke. */
-export function AiAccessCard({ spaceId, tokens }: { spaceId: string; tokens: ApiTokenDTO[] }) {
+/** The app's address on this machine or server, empty during the server render. */
+function useOrigin() {
+  return useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => "",
+  );
+}
+
+/** AI access on the Integrations page (15.5, 19.4): API tokens and connected apps. */
+export function AiAccessCard({
+  spaceId,
+  tokens,
+  grants,
+}: {
+  spaceId: string;
+  tokens: ApiTokenDTO[];
+  grants: OAuthGrantDTO[];
+}) {
   const [createOpen, setCreateOpen] = useState(false);
+  const origin = useOrigin();
 
   return (
     <section className="space-y-4">
@@ -109,9 +128,13 @@ export function AiAccessCard({ spaceId, tokens }: { spaceId: string; tokens: Api
         <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-pill">
           <IconSparkles className="size-5 text-foreground/80" aria-hidden />
         </span>
-        <p className="text-sm text-muted-foreground">
-          Tokens let an AI assistant (Claude, for example) read and create tasks as you in this space.
-        </p>
+        <div className="text-sm text-muted-foreground">
+          <p>
+            Tokens let an AI assistant (Claude, for example) read and create tasks as you in this space. Chat
+            apps such as Gemini connect with the address below and ask you to sign in.
+          </p>
+          {origin !== "" && <p className="mt-1 font-mono text-xs break-all text-foreground/80">{origin}/api/mcp</p>}
+        </div>
       </div>
       {tokens.length === 0 ? (
         <p className="text-sm text-muted-foreground">No tokens yet.</p>
@@ -122,6 +145,7 @@ export function AiAccessCard({ spaceId, tokens }: { spaceId: string; tokens: Api
           ))}
         </div>
       )}
+      <ConnectedApps grants={grants} />
       <CreateTokenDialog spaceId={spaceId} open={createOpen} onOpenChange={setCreateOpen} />
     </section>
   );
