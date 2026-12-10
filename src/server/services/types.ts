@@ -301,3 +301,17 @@ export type ApiTokenDTO = {
   /** The viewer created it. Owner/Admin also see (and may revoke) other members' tokens. */
   mine: boolean;
 };
+
+/** A chat app connected by signing in (Section 19). */
+export type OAuthGrantDTO = {
+  id: string;
+  /** Name the app gave itself. */
+  appName: string;
+  /** Host the app returns to, the part it cannot choose freely. */
+  appHost: string;
+  scope: "READ" | "WRITE";
+  lastUsedAt: string | null;
+  createdAt: string;
+  owner: UserLite;
+  mine: boolean;
+};

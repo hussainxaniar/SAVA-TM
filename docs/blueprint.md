@@ -1222,7 +1222,7 @@ Lets an AI client (Claude Desktop, Claude Code, any MCP client) read and create 
 
 ### 15.1 Decisions
 
-- **Personal API tokens, not OAuth.** A member creates a token in the app and pastes it into the AI client's config. OAuth for MCP (so claude.ai can connect with a sign-in) is a later step; the token model below stays valid next to it.
+- **Personal API tokens.** A member creates a token in the app and pastes it into the AI client's config. Chat apps that cannot take a token sign in with OAuth instead (Section 19); the token model below stays valid next to it.
 - **A token belongs to one user and one space.** It limits the blast radius: a leaked token reaches one space, never all of the user's spaces.
 - **Two scopes:** `READ` (list and get) and `WRITE` (also create, update, complete, comment). No scope deletes anything, moves tasks between projects, or touches members, statuses, lists, docs, invites or Google.
 - **Attribution.** Activity written through a token carries `via: "mcp"` in its payload (no Activity schema change) and comments carry `via`; the feed shows "via AI".
@@ -1317,7 +1317,7 @@ The activity feed and comments show a small "via AI" label on anything written t
 
 ### 15.7 Out of scope for T-23
 
-Deleting or moving tasks, deleting/moving/archiving docs and pages (reading, creating and editing pages is in, see 15.4), managing members/lists/statuses, MCP resources and prompts, OAuth sign-in for MCP, webhooks, a public REST API. (A REST API would reuse `resolveApiToken` and the same services.)
+Deleting or moving tasks, deleting/moving/archiving docs and pages (reading, creating and editing pages is in, see 15.4), managing members/lists/statuses, MCP resources and prompts, OAuth sign-in for MCP (added later, Section 19), webhooks, a public REST API. (A REST API would reuse `resolveApiToken` and the same services.)
 
 ## 16. In-app notifications (I-06)
 
@@ -1479,3 +1479,38 @@ enum NotificationType { ASSIGNED COMMENTED STATUS_CHANGED DUE_DATE_CHANGED MENTI
 ### 18.5 Out of scope
 
 Mentions in documents and in task titles, mentioning a group or everyone, a "mentions" filter in the bell, updating a chip when the person is renamed, e-mail.
+
+## 19. OAuth sign-in for MCP (I-27)
+
+Lets a chat app that only takes a server URL (the Gemini web app; also claude.ai and ChatGPT) connect to `/api/mcp`: the person signs in to Sava TM, picks a space and a scope, and approves. It adds a second way to authenticate Section 15's endpoint; tools, guards, "via AI" labels and rate limit are unchanged.
+
+### 19.1 Decisions
+
+- **Own implementation, no new dependency.** Better Auth's OAuth provider package needs a core upgrade and does not bind a grant to one space with `READ`/`WRITE`.
+- **A grant is like a token:** one user, one space, `READ` or `WRITE`, chosen on the consent page. Membership is re-checked on every call.
+- **Authorization code with PKCE S256 only.** Codes are single use and live 5 minutes; using one twice revokes the grant it created.
+- **Dynamic client registration (RFC 7591)**, but only for known chat apps' redirect URIs (`src/lib/oauth.ts`): Google's `oauth-redirect*.googleusercontent.com/r|a/…`, `claude.ai` and `claude.com` `/api/mcp/auth_callback`, `chatgpt.com/connector…`. Adding an app is a code change. This keeps a stranger from registering a look-alike client and asking a member to approve it.
+- **Secrets are stored as SHA-256 only.** Access tokens (`sava_oat_`) live 1 hour. Refresh tokens (`sava_ort_`) expire after 90 days without use. A client with a secret keeps the same refresh token (Google's account linking requires it); a public client gets a new one each time, and reusing the old one revokes the grant.
+- **One live grant per client, user and space:** approving again replaces the earlier one.
+- A grant reaches `/api/mcp` only; `GET /api/images/<id>` keeps accepting API tokens and sessions.
+
+### 19.2 Data
+
+`OAuthClient` (name, redirect URIs, auth method, secret hash), `OAuthCode` (code hash, client, user, space, scope, redirect URI, PKCE challenge, expiry, used, resulting grant), `OAuthGrant` (client, user, space, scope, refresh hash, previous refresh hash, refresh expiry, last used, revoked), `OAuthAccessToken` (grant, token hash, expiry). Migration `mcp_oauth`, additive.
+
+### 19.3 Endpoints (issuer = origin of `APP_URL`)
+
+| Address | Does |
+| --- | --- |
+| `GET /.well-known/oauth-protected-resource[/api/mcp]` | Resource metadata (RFC 9728); the 401 of `/api/mcp` names it in `WWW-Authenticate` |
+| `GET /.well-known/oauth-authorization-server` | Authorization server metadata (RFC 8414) |
+| `POST /api/oauth/register` | Dynamic client registration |
+| `GET /oauth/authorize` | Consent page (signs in first); cannot be framed |
+| `POST /api/oauth/token` | `authorization_code` and `refresh_token`; secret by Basic header or body |
+| `POST /api/oauth/revoke` | RFC 7009; revokes the whole grant |
+
+Register and token are rate limited. A `resource` parameter, when sent, must be this server's `/api/mcp`.
+
+### 19.4 UI
+
+The consent page names the app, shows the host it will return to, and offers the space (the member's own spaces) and the access level, with Allow and Cancel. The AI access card (15.5) lists connected apps (name, scope, last used, Revoke); Owner/Admin see every member's, as for tokens.

@@ -79,6 +79,8 @@ model User {
   timeBlocks  TimeBlock[]
   googleCal   GoogleCalendarConnection?
   apiTokens   ApiToken[]
+  oauthCodes  OAuthCode[]
+  oauthGrants OAuthGrant[]
 
   notificationsReceived Notification[] @relation("NotificationRecipient")
   notificationsCaused   Notification[] @relation("NotificationActor")
@@ -149,6 +151,8 @@ model Space {
   invites     Invite[]
   projects    Project[]
   apiTokens   ApiToken[]
+  oauthCodes  OAuthCode[]
+  oauthGrants OAuthGrant[]
 
   notifications Notification[]
 }
@@ -457,6 +461,72 @@ model ApiToken {
   space      Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
 
   @@index([userId, spaceId])
+}
+
+// ---------- OAuth for MCP (Section 19) ----------
+
+enum OAuthClientAuth {
+  NONE
+  SECRET_BASIC
+  SECRET_POST
+}
+
+model OAuthClient {
+  id           String          @id @default(cuid(2)) // the OAuth client_id
+  name         String // supplied by the client: untrusted text
+  redirectUris String[]
+  authMethod   OAuthClientAuth
+  secretHash   String? // null for a public client
+  createdAt    DateTime        @default(now())
+  codes        OAuthCode[]
+  grants       OAuthGrant[]
+}
+
+model OAuthCode {
+  id            String        @id @default(cuid(2))
+  codeHash      String        @unique
+  clientId      String
+  userId        String
+  spaceId       String
+  scope         ApiTokenScope
+  redirectUri   String
+  codeChallenge String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  grantId       String? // set when exchanged, so a second use can revoke it
+  client        OAuthClient   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  space         Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+}
+
+model OAuthGrant {
+  id                  String             @id @default(cuid(2))
+  clientId            String
+  userId              String
+  spaceId             String
+  scope               ApiTokenScope
+  refreshHash         String             @unique
+  previousRefreshHash String?            @unique // public clients only (rotation)
+  refreshExpiresAt    DateTime
+  lastUsedAt          DateTime?
+  revokedAt           DateTime?
+  createdAt           DateTime           @default(now())
+  client              OAuthClient        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  space               Space              @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  accessTokens        OAuthAccessToken[]
+
+  @@index([userId, spaceId])
+}
+
+model OAuthAccessToken {
+  id        String     @id @default(cuid(2))
+  grantId   String
+  tokenHash String     @unique
+  expiresAt DateTime
+  grant     OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([grantId])
 }
 
 // ---------- Notifications (Section 16) ----------

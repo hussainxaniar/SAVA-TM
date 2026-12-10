@@ -1,11 +1,14 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { requestOrigin } from "../oauth/http";
 import { resolveApiToken } from "../services/api-tokens";
+import { ACCESS_PREFIX, resolveOAuthToken } from "../services/oauth";
 import { schedulePushDispatch } from "../services/push";
 import { runVia } from "./context";
 import { allowRequest } from "./rate-limit";
 import { buildMcpServer } from "./server";
 
-// Section 15.3 / 15.4. `POST /api/mcp`: authenticate the Bearer token, apply the Origin check
+// Section 15.3 / 15.4. `POST /api/mcp`: authenticate the Bearer token (an API token, or an OAuth
+// access token of Section 19), apply the Origin check
 // and the rate limit, then serve one MCP request statelessly. The Authorization header is
 // never logged and error bodies never echo it.
 
@@ -37,13 +40,17 @@ export async function handleMcpRequest(req: Request): Promise<Response> {
   const secret = /^Bearer\s+(\S+)$/i.exec(header)?.[1];
   let token: Awaited<ReturnType<typeof resolveApiToken>> = null;
   try {
-    token = secret ? await resolveApiToken(secret) : null;
+    const resolve = secret?.startsWith(ACCESS_PREFIX) ? resolveOAuthToken : resolveApiToken;
+    token = secret ? await resolve(secret) : null;
   } catch (e) {
     console.error("mcp token lookup failed", e instanceof Error ? e.message : e);
     return rpcError(500, "Internal error");
   }
   if (!token) {
-    return rpcError(401, "Missing or invalid API token", { "www-authenticate": 'Bearer realm="sava-tm"' });
+    const metadata = `${requestOrigin(req)}/.well-known/oauth-protected-resource/api/mcp`;
+    return rpcError(401, "Missing or invalid API token", {
+      "www-authenticate": `Bearer realm="sava-tm", resource_metadata="${metadata}"`,
+    });
   }
   if (!allowRequest(token.tokenId)) return rpcError(429, "Too many requests. Try again in a minute.", { "retry-after": "60" });
 
