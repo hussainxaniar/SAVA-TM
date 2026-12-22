@@ -1,5 +1,6 @@
 import { appOrigin } from "@/lib/app-origin";
-import { allowRequest } from "../mcp/rate-limit";
+import { isOurResource } from "@/lib/oauth";
+import { allowOAuthRequest } from "../mcp/rate-limit";
 import {
   OAuthError,
   exchangeCode,
@@ -14,6 +15,9 @@ import {
 // two metadata documents. No body or header is ever logged.
 
 const MAX_BODY_BYTES = 16_000;
+// Per caller address and minute. Token calls are generous: a chat app's servers share addresses.
+const REGISTER_LIMIT = 20;
+const TOKEN_LIMIT = 600;
 
 export const requestOrigin = (req: Request) => appOrigin(new URL(req.url).origin);
 
@@ -25,22 +29,39 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
 }
 
 function failure(e: unknown): Response {
-  if (e instanceof OAuthError) return json(e.status, { error: e.code, error_description: e.message });
+  if (e instanceof OAuthError) {
+    const challenge: Record<string, string> = e.status === 401 ? { "www-authenticate": 'Basic realm="sava-tm"' } : {};
+    return json(e.status, { error: e.code, error_description: e.message }, challenge);
+  }
   console.error("oauth request failed", e instanceof Error ? e.message : e);
   return json(500, { error: "server_error" });
 }
 
-function limit(key: string) {
-  if (!allowRequest(`oauth:${key}`)) throw new OAuthError("temporarily_unavailable", "Too many requests", 429);
+function limit(key: string, max: number) {
+  if (!allowOAuthRequest(key, max)) throw new OAuthError("temporarily_unavailable", "Too many requests", 429);
 }
 
 const clientIp = (req: Request) =>
   req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
 
+/** Reads at most MAX_BODY_BYTES: an oversized body is refused without being buffered. */
 async function readBody(req: Request): Promise<string> {
-  const body = await req.text();
-  if (body.length > MAX_BODY_BYTES) throw new OAuthError("invalid_request", "Request too large", 413);
-  return body;
+  const tooLarge = () => new OAuthError("invalid_request", "Request too large", 413);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw tooLarge();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = req.body?.getReader();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 /** The form fields, with client credentials from the Basic header taking the place of body ones. */
@@ -66,7 +87,7 @@ async function readForm(req: Request) {
 
 export async function handleRegister(req: Request): Promise<Response> {
   try {
-    limit(`register:${clientIp(req)}`);
+    limit(`register:${clientIp(req)}`, REGISTER_LIMIT);
     let body: Record<string, unknown>;
     try {
       body = JSON.parse(await readBody(req));
@@ -109,8 +130,11 @@ const tokenBody = (t: TokenResponse) => ({
 
 export async function handleToken(req: Request): Promise<Response> {
   try {
+    limit(`token:${clientIp(req)}`, TOKEN_LIMIT);
     const { field, credentials } = await readForm(req);
-    limit(`token:${credentials.clientId ?? clientIp(req)}`);
+    if (!isOurResource(field("resource"), requestOrigin(req))) {
+      throw new OAuthError("invalid_target", "Unknown resource");
+    }
     switch (field("grant_type")) {
       case "authorization_code":
         return json(
@@ -136,8 +160,8 @@ export async function handleToken(req: Request): Promise<Response> {
 
 export async function handleRevoke(req: Request): Promise<Response> {
   try {
+    limit(`revoke:${clientIp(req)}`, TOKEN_LIMIT);
     const { field, credentials } = await readForm(req);
-    limit(`revoke:${credentials.clientId ?? clientIp(req)}`);
     await revokeToken({ ...credentials, token: field("token") });
     return json(200, {});
   } catch (e) {

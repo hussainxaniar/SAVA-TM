@@ -116,6 +116,19 @@ describe("registration", () => {
     expect((await register("none")).clientSecret).toBeNull();
   });
 
+  it("keeps an unfinished registration for 30 days and one with a pending code", async () => {
+    const old = await register();
+    await registerClient({ redirectUris: [CALLBACK] }, new Date(Date.now() + 2 * 86_400_000));
+    expect(await db.oAuthClient.findUnique({ where: { id: old.clientId } })).not.toBeNull();
+    await registerClient({ redirectUris: [CALLBACK] }, new Date(Date.now() + 31 * 86_400_000));
+    expect(await db.oAuthClient.findUnique({ where: { id: old.clientId } })).toBeNull();
+  });
+
+  it("does not split an emoji when it shortens a name", async () => {
+    const c = await registerClient({ redirectUris: [CALLBACK], clientName: `${"a".repeat(59)}\u{1F600}b` });
+    expect(Array.from(c.name)).toHaveLength(60);
+  });
+
   it("refuses unknown redirect addresses (one bad entry fails the lot) and auth methods", async () => {
     await expect(registerClient({ redirectUris: [CALLBACK, "https://evil.example/cb"] })).rejects.toMatchObject({
       code: "invalid_redirect_uri",
@@ -192,6 +205,28 @@ describe("code exchange", () => {
   });
 });
 
+describe("requests arriving together", () => {
+  it("leaves no grant when one code is sent twice", async () => {
+    const client = await register();
+    const v = verifier();
+    const code = await approve(client, v);
+    const good = { ...creds(client), code, redirectUri: CALLBACK, codeVerifier: v };
+    const results = await Promise.allSettled([exchangeCode(good), exchangeCode(good)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await listOAuthGrants(as(s.users.member.id), { spaceId: s.space.id })).toHaveLength(0);
+  });
+
+  it("keeps one live grant when two codes are exchanged at once", async () => {
+    const client = await register();
+    const codes = [verifier(), verifier()];
+    const issued = [await approve(client, codes[0]), await approve(client, codes[1])];
+    await Promise.all(
+      codes.map((v, i) => exchangeCode({ ...creds(client), code: issued[i], redirectUri: CALLBACK, codeVerifier: v })),
+    );
+    expect(await listOAuthGrants(as(s.users.member.id), { spaceId: s.space.id })).toHaveLength(1);
+  });
+});
+
 describe("refresh", () => {
   it("keeps the refresh token of a client with a secret", async () => {
     const { client, tokens } = await connect();
@@ -205,10 +240,18 @@ describe("refresh", () => {
     const { client, tokens } = await connect("none");
     const next = await refreshAccess({ ...creds(client), refreshToken: tokens.refreshToken });
     expect(next.refreshToken).not.toBe(tokens.refreshToken);
-    await expect(refreshAccess({ ...creds(client), refreshToken: tokens.refreshToken })).rejects.toMatchObject({
+    const third = await refreshAccess({ ...creds(client), refreshToken: next.refreshToken });
+    // An immediate retry is refused but harmless.
+    await expect(refreshAccess({ ...creds(client), refreshToken: next.refreshToken })).rejects.toMatchObject({
       code: "invalid_grant",
     });
-    expect(await resolveOAuthToken(next.accessToken)).toBeNull();
+    expect(await resolveOAuthToken(third.accessToken)).not.toBeNull();
+    // Two rotations later, the first token is still recognised as stolen.
+    const later = new Date(Date.now() + 60_000);
+    await expect(refreshAccess({ ...creds(client), refreshToken: tokens.refreshToken }, later)).rejects.toMatchObject({
+      code: "invalid_grant",
+    });
+    expect(await resolveOAuthToken(third.accessToken)).toBeNull();
   });
 
   it("expires after 90 days without use", async () => {
@@ -311,6 +354,21 @@ describe("HTTP", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(await res.json()).toMatchObject({ token_type: "Bearer", expires_in: 3600 });
+  });
+
+  it("limits token calls by address and refuses oversized or foreign-resource ones", async () => {
+    const call = (body: string, ip = "10.0.0.1") =>
+      handleToken(new Request(`${ORIGIN}/api/oauth/token`, { method: "POST", headers: { "cf-connecting-ip": ip }, body }));
+    expect((await call("x".repeat(20_000))).status).toBe(413);
+    expect(await (await call("grant_type=refresh_token&resource=https://other.example")).json()).toMatchObject({
+      error: "invalid_target",
+    });
+    const unknown = await call("grant_type=refresh_token&client_id=nope");
+    expect(unknown.status).toBe(401);
+    expect(unknown.headers.get("www-authenticate")).toContain("Basic");
+    let last = 0;
+    for (let i = 0; i < 601; i++) last = (await call(`grant_type=x&client_id=${i}`, "10.0.0.2")).status;
+    expect(last).toBe(429);
   });
 
   it("answers protocol errors as JSON", async () => {

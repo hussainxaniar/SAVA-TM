@@ -8,7 +8,7 @@ describe("safeNext", () => {
   });
 
   it("falls back to / for missing or external targets", () => {
-    for (const bad of [undefined, null, "", "https://evil.test", "//evil.test", "/\\evil.test", "javascript:alert(1)"]) {
+    for (const bad of [undefined, null, "", "https://evil.test", "//evil.test", "/\\evil.test", "/\t/evil.test", "/\n/evil.test", "javascript:alert(1)"]) {
       expect(safeNext(bad)).toBe("/");
     }
   });

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { ApiTokenScope, OAuthClientAuth } from "@prisma/client";
+import type { ApiTokenScope, OAuthClientAuth, Prisma } from "@prisma/client";
 import { db } from "../db";
 import { AppError } from "../errors";
 import { PERMISSIONS, hasRole, requireMember } from "../guards";
@@ -21,7 +21,12 @@ const SECRET_PREFIX = "sava_ocs_";
 export const ACCESS_TTL_S = 3600;
 const CODE_TTL_MS = 5 * 60_000;
 const REFRESH_TTL_MS = 90 * 86_400_000;
-const UNUSED_CLIENT_TTL_MS = 86_400_000;
+// Apps register once and may be approved much later, so unfinished registrations are kept a while.
+const UNUSED_CLIENT_TTL_MS = 30 * 86_400_000;
+const OLD_CODE_TTL_MS = 86_400_000;
+// A just-rotated refresh token coming back is a retry, not theft: refused, but the grant stays.
+const ROTATION_GRACE_MS = 30_000;
+const MAX_STATE = 8000;
 const LAST_USED_THROTTLE_MS = 60_000;
 const MAX_REDIRECT_URIS = 10;
 
@@ -66,18 +71,23 @@ export async function registerClient(
   const method = input.authMethod ?? "client_secret_basic"; // the RFC 7591 default
   const authMethod = AUTH_METHODS[method];
   if (!authMethod) throw new OAuthError("invalid_client_metadata", "Unsupported token_endpoint_auth_method");
-  const name = (input.clientName ?? "").replace(/\p{C}/gu, "").trim().slice(0, 60) || "Unnamed app";
+  const name = (input.clientName ?? "").replace(/\p{C}/gu, "").trim();
+  const shortName = Array.from(name).slice(0, 60).join("") || "Unnamed app"; // never splits an emoji
 
   // Registrations nobody finished are cleared out here, so open registration cannot pile up rows.
   await db.oAuthClient.deleteMany({
-    where: { createdAt: { lt: new Date(now.getTime() - UNUSED_CLIENT_TTL_MS) }, grants: { none: {} } },
+    where: {
+      createdAt: { lt: new Date(now.getTime() - UNUSED_CLIENT_TTL_MS) },
+      grants: { none: {} },
+      codes: { none: { expiresAt: { gt: now } } },
+    },
   });
 
   const clientSecret = authMethod === "NONE" ? null : secret(SECRET_PREFIX);
   const row = await db.oAuthClient.create({
-    data: { name, redirectUris: uris, authMethod, secretHash: clientSecret && hashToken(clientSecret) },
+    data: { name: shortName, redirectUris: uris, authMethod, secretHash: clientSecret && hashToken(clientSecret) },
   });
-  return { clientId: row.id, clientSecret, name, redirectUris: uris, authMethod: method, issuedAt: row.createdAt };
+  return { clientId: row.id, clientSecret, name: shortName, redirectUris: uris, authMethod: method, issuedAt: row.createdAt };
 }
 
 // ---------- Consent ----------
@@ -113,6 +123,7 @@ export async function checkAuthorization(params: AuthorizationParams, origin: st
   if (params.codeChallengeMethod !== "S256" || !isPkceChallenge(params.codeChallenge ?? "")) {
     throw new AppError("VALIDATION", "This app did not send the required security check (PKCE).");
   }
+  if ((params.state?.length ?? 0) > MAX_STATE) throw new AppError("VALIDATION", "This app sent a request that is too long.");
   if (!isOurResource(params.resource, origin)) throw new AppError("VALIDATION", "This app asked for a different server.");
   return {
     clientId: client.id,
@@ -142,7 +153,7 @@ export async function approveAuthorization(
   await requireMember(ctx.userId, input.spaceId);
   const checked = await checkAuthorization(input.params, origin);
   const code = secret(CODE_PREFIX);
-  await db.oAuthCode.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - UNUSED_CLIENT_TTL_MS) } } });
+  await db.oAuthCode.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - OLD_CODE_TTL_MS) } } });
   await db.oAuthCode.create({
     data: {
       codeHash: hashToken(code),
@@ -176,21 +187,23 @@ async function authenticateClient({ clientId, clientSecret }: ClientCredentials)
 
 export type TokenResponse = { accessToken: string; expiresIn: number; refreshToken: string };
 
-async function issueAccessToken(grantId: string, now: Date): Promise<string> {
+type Tx = Prisma.TransactionClient;
+
+async function issueAccessToken(tx: Tx, grantId: string, now: Date): Promise<string> {
   const accessToken = secret(ACCESS_PREFIX);
-  await db.oAuthAccessToken.deleteMany({ where: { grantId, expiresAt: { lte: now } } });
-  await db.oAuthAccessToken.create({
+  await tx.oAuthAccessToken.deleteMany({ where: { grantId, expiresAt: { lte: now } } });
+  await tx.oAuthAccessToken.create({
     data: { grantId, tokenHash: hashToken(accessToken), expiresAt: new Date(now.getTime() + ACCESS_TTL_S * 1000) },
   });
   return accessToken;
 }
 
-async function revokeGrantById(grantId: string, now: Date) {
-  await db.$transaction([
-    db.oAuthGrant.updateMany({ where: { id: grantId, revokedAt: null }, data: { revokedAt: now } }),
-    db.oAuthAccessToken.deleteMany({ where: { grantId } }),
-  ]);
+async function revokeGrants(tx: Tx, where: Prisma.OAuthGrantWhereInput, now: Date) {
+  await tx.oAuthAccessToken.deleteMany({ where: { grant: where } });
+  await tx.oAuthGrant.updateMany({ where: { ...where, revokedAt: null }, data: { revokedAt: now } });
 }
+
+const revokeGrantById = (grantId: string, now: Date) => db.$transaction((tx) => revokeGrants(tx, { id: grantId }, now));
 
 const badGrant = (message: string) => new OAuthError("invalid_grant", message);
 
@@ -204,26 +217,27 @@ export async function exchangeCode(
   const client = await authenticateClient(input);
   const code = input.code ? await db.oAuthCode.findUnique({ where: { codeHash: hashToken(input.code) } }) : null;
   if (!code || code.clientId !== client.id) throw badGrant("Unknown code");
-  if (code.usedAt) {
-    if (code.grantId) await revokeGrantById(code.grantId, now); // a replayed code means it leaked
-    throw badGrant("Code already used");
+  if (!code.usedAt) {
+    if (code.expiresAt <= now) throw badGrant("Code expired");
+    if (code.redirectUri !== input.redirectUri) throw badGrant("redirect_uri does not match");
+    if (!verifyPkce(input.codeVerifier ?? "", code.codeChallenge)) throw badGrant("code_verifier does not match");
+    if (!(await isMember(code.spaceId, code.userId))) throw badGrant("No access to that space");
   }
-  if (code.expiresAt <= now) throw badGrant("Code expired");
-  if (code.redirectUri !== input.redirectUri) throw badGrant("redirect_uri does not match");
-  if (!verifyPkce(input.codeVerifier ?? "", code.codeChallenge)) throw badGrant("code_verifier does not match");
-  if (!(await isMember(code.spaceId, code.userId))) throw badGrant("No access to that space");
 
-  // Claim the code first, so two requests with the same code cannot both succeed.
-  const claimed = await db.oAuthCode.updateMany({ where: { id: code.id, usedAt: null }, data: { usedAt: now } });
-  if (claimed.count !== 1) throw badGrant("Code already used");
-
+  const same = { clientId: client.id, userId: code.userId, spaceId: code.spaceId };
   const refreshToken = secret(REFRESH_PREFIX);
-  const grant = await db.$transaction(async (tx) => {
-    // One live grant per client, user and space: approving again replaces the earlier one.
-    const same = { clientId: client.id, userId: code.userId, spaceId: code.spaceId };
-    await tx.oAuthAccessToken.deleteMany({ where: { grant: same } });
-    await tx.oAuthGrant.updateMany({ where: { ...same, revokedAt: null }, data: { revokedAt: now } });
-    const created = await tx.oAuthGrant.create({
+  const accessToken = await db.$transaction(async (tx) => {
+    // One exchange at a time per client, user and space: "one live grant" and "a second use
+    // revokes" both hold when requests arrive together.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`oauth:${client.id}:${code.userId}:${code.spaceId}`}))`;
+    const current = await tx.oAuthCode.findUniqueOrThrow({ where: { id: code.id } });
+    if (current.usedAt) {
+      // A replayed code means it leaked. Returning (not throwing) commits the revocation.
+      if (current.grantId) await revokeGrants(tx, { id: current.grantId }, now);
+      return null;
+    }
+    await revokeGrants(tx, same, now); // approving again replaces the earlier grant
+    const grant = await tx.oAuthGrant.create({
       data: {
         ...same,
         scope: code.scope,
@@ -231,10 +245,11 @@ export async function exchangeCode(
         refreshExpiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
       },
     });
-    await tx.oAuthCode.update({ where: { id: code.id }, data: { grantId: created.id } });
-    return created;
+    await tx.oAuthCode.update({ where: { id: code.id }, data: { usedAt: now, grantId: grant.id } });
+    return issueAccessToken(tx, grant.id, now);
   });
-  return { accessToken: await issueAccessToken(grant.id, now), expiresIn: ACCESS_TTL_S, refreshToken };
+  if (!accessToken) throw badGrant("Code already used");
+  return { accessToken, expiresIn: ACCESS_TTL_S, refreshToken };
 }
 
 export async function refreshAccess(
@@ -244,28 +259,33 @@ export async function refreshAccess(
   const client = await authenticateClient(input);
   const presented = input.refreshToken ?? "";
   const hash = hashToken(presented);
-  const grant = await db.oAuthGrant.findFirst({
-    where: { clientId: client.id, OR: [{ refreshHash: hash }, { previousRefreshHash: hash }] },
-  });
-  if (!grant || grant.revokedAt) throw badGrant("Unknown or revoked refresh token");
-  if (grant.previousRefreshHash === hash) {
-    await revokeGrantById(grant.id, now); // an already rotated token came back: someone else has a copy
-    throw badGrant("Refresh token already used");
+  const grant = await db.oAuthGrant.findFirst({ where: { clientId: client.id, refreshHash: hash } });
+  if (!grant) {
+    const used = await db.oAuthUsedRefresh.findUnique({ where: { tokenHash: hash }, include: { grant: true } });
+    if (used && used.grant.clientId === client.id && now.getTime() - used.rotatedAt.getTime() > ROTATION_GRACE_MS) {
+      await revokeGrantById(used.grantId, now); // an old token came back: someone else has a copy
+    }
+    throw badGrant("Unknown or used refresh token");
   }
+  if (grant.revokedAt) throw badGrant("Revoked refresh token");
   if (grant.refreshExpiresAt <= now) throw badGrant("Refresh token expired");
   if (!(await isMember(grant.spaceId, grant.userId))) throw badGrant("No access to that space");
 
   const rotate = client.authMethod === "NONE";
   const refreshToken = rotate ? secret(REFRESH_PREFIX) : presented;
-  const updated = await db.oAuthGrant.updateMany({
-    where: { id: grant.id, refreshHash: hash, revokedAt: null },
-    data: {
-      refreshExpiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
-      ...(rotate ? { refreshHash: hashToken(refreshToken), previousRefreshHash: hash } : {}),
-    },
+  const accessToken = await db.$transaction(async (tx) => {
+    const updated = await tx.oAuthGrant.updateMany({
+      where: { id: grant.id, refreshHash: hash, revokedAt: null },
+      data: {
+        refreshExpiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
+        ...(rotate ? { refreshHash: hashToken(refreshToken) } : {}),
+      },
+    });
+    if (updated.count !== 1) throw badGrant("Refresh token already used");
+    if (rotate) await tx.oAuthUsedRefresh.create({ data: { tokenHash: hash, grantId: grant.id, rotatedAt: now } });
+    return issueAccessToken(tx, grant.id, now);
   });
-  if (updated.count !== 1) throw badGrant("Refresh token already used");
-  return { accessToken: await issueAccessToken(grant.id, now), expiresIn: ACCESS_TTL_S, refreshToken };
+  return { accessToken, expiresIn: ACCESS_TTL_S, refreshToken };
 }
 
 /** RFC 7009: either kind of token ends the grant. Unknown tokens succeed silently. */
@@ -273,7 +293,14 @@ export async function revokeToken(input: ClientCredentials & { token?: string },
   const client = await authenticateClient(input);
   const hash = hashToken(input.token ?? "");
   const grant = await db.oAuthGrant.findFirst({
-    where: { clientId: client.id, OR: [{ refreshHash: hash }, { accessTokens: { some: { tokenHash: hash } } }] },
+    where: {
+      clientId: client.id,
+      OR: [
+        { refreshHash: hash },
+        { usedRefreshTokens: { some: { tokenHash: hash } } },
+        { accessTokens: { some: { tokenHash: hash } } },
+      ],
+    },
   });
   if (grant) await revokeGrantById(grant.id, now);
 }

@@ -119,7 +119,8 @@ export function ConsentCard({
             <h1 className="text-xl font-semibold tracking-tight break-words">Connect {appName}</h1>
             <p className="text-sm text-muted-foreground">
               {appName} wants to use Sava TM as you. After you choose, you return to{" "}
-              <span className="font-medium text-foreground">{appHost}</span>.
+              <span className="font-medium text-foreground">{appHost}</span>. The name is the app&apos;s own: allow only
+              if you started this connection yourself.
             </p>
           </div>
           <div className="space-y-2">

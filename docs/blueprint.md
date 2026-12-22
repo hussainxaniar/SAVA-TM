@@ -1489,14 +1489,14 @@ Lets a chat app that only takes a server URL (the Gemini web app; also claude.ai
 - **Own implementation, no new dependency.** Better Auth's OAuth provider package needs a core upgrade and does not bind a grant to one space with `READ`/`WRITE`.
 - **A grant is like a token:** one user, one space, `READ` or `WRITE`, chosen on the consent page. Membership is re-checked on every call.
 - **Authorization code with PKCE S256 only.** Codes are single use and live 5 minutes; using one twice revokes the grant it created.
-- **Dynamic client registration (RFC 7591)**, but only for known chat apps' redirect URIs (`src/lib/oauth.ts`): Google's `oauth-redirect*.googleusercontent.com/r|a/…`, `claude.ai` and `claude.com` `/api/mcp/auth_callback`, `chatgpt.com/connector…`. Adding an app is a code change. This keeps a stranger from registering a look-alike client and asking a member to approve it.
-- **Secrets are stored as SHA-256 only.** Access tokens (`sava_oat_`) live 1 hour. Refresh tokens (`sava_ort_`) expire after 90 days without use. A client with a secret keeps the same refresh token (Google's account linking requires it); a public client gets a new one each time, and reusing the old one revokes the grant.
+- **Dynamic client registration (RFC 7591)**, but only for known chat apps' redirect URIs (`src/lib/oauth.ts`): Google's `oauth-redirect*.googleusercontent.com/r|a/…`, `claude.ai` and `claude.com` `/api/mcp/auth_callback`, `chatgpt.com/connector…`. Adding an app is a code change. This limits where a code can be sent; it does not prove who registered (the client names itself, and Google's host serves every Google account-linking project), so the consent page says to allow only a connection you started. Command-line clients with a `localhost` callback are not accepted; they use an API token.
+- **Secrets are stored as SHA-256 only.** Access tokens (`sava_oat_`) live 1 hour. Refresh tokens (`sava_ort_`) expire after 90 days without use. A client with a secret keeps the same refresh token (Google's account linking requires it); a public client gets a new one each time, and reusing any earlier one revokes the grant (within 30 seconds of rotation it is only refused, so a retried request does not disconnect the app).
 - **One live grant per client, user and space:** approving again replaces the earlier one.
 - A grant reaches `/api/mcp` only; `GET /api/images/<id>` keeps accepting API tokens and sessions.
 
 ### 19.2 Data
 
-`OAuthClient` (name, redirect URIs, auth method, secret hash), `OAuthCode` (code hash, client, user, space, scope, redirect URI, PKCE challenge, expiry, used, resulting grant), `OAuthGrant` (client, user, space, scope, refresh hash, previous refresh hash, refresh expiry, last used, revoked), `OAuthAccessToken` (grant, token hash, expiry). Migration `mcp_oauth`, additive.
+`OAuthClient` (name, redirect URIs, auth method, secret hash), `OAuthCode` (code hash, client, user, space, scope, redirect URI, PKCE challenge, expiry, used, resulting grant), `OAuthGrant` (client, user, space, scope, refresh hash, refresh expiry, last used, revoked), `OAuthAccessToken` (grant, token hash, expiry), `OAuthUsedRefresh` (rotated refresh hashes). Migrations `mcp_oauth` and `mcp_oauth_review`; together they only add tables.
 
 ### 19.3 Endpoints (issuer = origin of `APP_URL`)
 

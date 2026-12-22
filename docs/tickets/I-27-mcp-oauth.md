@@ -2,7 +2,7 @@
 
 **Sava TM task:** "OAuth sign-in for the MCP server (Gemini web app and other chat apps)" (SAVA TM, Features)
 **Model:** A (auth, schema, services), I for the consent and settings UI · **Blueprint:** Section 15 (15.1 names OAuth as the later step) · **Branch:** `develop`
-**State:** built and tested locally 2026-12-09 on `develop`, not pushed; **not yet tried with the real Gemini app**; review by the Reviewer role (Opus) pending.
+**State:** built and tested locally 2026-12-09 on `develop`, not pushed; **not yet tried with the real Gemini app**; reviewed by Opus 2026-12-21 and fixed.
 
 ## The request
 
@@ -76,4 +76,25 @@ The Gemini check needs a public HTTPS address, so it can only be done after a de
   no console errors.
 - **Not verified:** the real Gemini, Claude or ChatGPT apps (needs the deploy); the Claude and ChatGPT callback addresses are from memory, not checked
   against their documentation; Google sign-in on the way to the consent page.
+
+## Review (Opus subagent, 2026-12-21)
+
+No authentication bypass, token theft without approval or cross-space access found. Fixed:
+
+1. Token and revoke limits were keyed on an unauthenticated `client_id` in the MCP limiter's table: now by address, in a separate size-capped table; bodies
+   are read with a hard cap.
+2. Refresh reuse was missed after two rotations: every rotated hash is kept (`OAuthUsedRefresh`, migration `mcp_oauth_review`), with a 30 s grace for retries.
+3. Simultaneous code exchanges could leave a replayed grant alive or two grants: one transaction under an advisory lock.
+4. Unfinished registrations were deleted after 24 h: now 30 days, never with a pending code.
+5. Older bug: `safeNext` allowed `/<tab>/host`, an open redirect after sign-in.
+6. `resource` checked at the token endpoint; long `state`; emoji in a client name; `WWW-Authenticate` on 401; the consent page says the name is the app's own.
+
+Left as is, to decide later:
+- Narrow the Google callback path to `user_bound_custom-mcp-…` once a real Gemini connection confirms the form.
+- Consent defaults to "Read and write"; "Read-only" would be the safer default.
+- Re-adding a removed member revives their grant (API tokens behave the same).
+- Claude registers anew on each connection, so old entries can stay under Connected apps.
+
+**After deploying:** `APP_URL` must be `https://tm.sava.af`; Cloudflare must not challenge `/.well-known/*` or `POST /api/oauth/*`; the server should accept
+traffic from Cloudflare only (the rate limit trusts `cf-connecting-ip`).
 

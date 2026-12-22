@@ -506,7 +506,6 @@ model OAuthGrant {
   spaceId             String
   scope               ApiTokenScope
   refreshHash         String             @unique
-  previousRefreshHash String?            @unique // public clients only (rotation)
   refreshExpiresAt    DateTime
   lastUsedAt          DateTime?
   revokedAt           DateTime?
@@ -515,8 +514,20 @@ model OAuthGrant {
   user                User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   space               Space              @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   accessTokens        OAuthAccessToken[]
+  usedRefreshTokens   OAuthUsedRefresh[]
 
   @@index([userId, spaceId])
+  @@index([clientId])
+}
+
+// Every rotated refresh token of a public client, so a returning old one is always recognised.
+model OAuthUsedRefresh {
+  tokenHash String     @id
+  grantId   String
+  rotatedAt DateTime
+  grant     OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([grantId])
 }
 
 model OAuthAccessToken {

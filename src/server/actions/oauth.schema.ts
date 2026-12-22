@@ -8,7 +8,7 @@ export const authorizationParamsSchema = z.object({
   responseType: text,
   clientId: text,
   redirectUri: text,
-  state: text,
+  state: z.string().max(8000).optional(),
   codeChallenge: text,
   codeChallengeMethod: text,
   resource: text,
