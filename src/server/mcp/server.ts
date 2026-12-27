@@ -14,6 +14,7 @@ import {
   getListView,
   getMyTasks,
   getTask,
+  moveTask,
   removeTaskFromList,
   setAssignees,
   setCompleted,
@@ -423,6 +424,70 @@ export function buildMcpServer(auth: McpAuth): McpServer {
       await removeTaskFromList(ctx, { taskId, listId });
       return listsOf(taskId);
     },
+  );
+
+  tool(
+    "move_task",
+    "Moves a top-level task (and its subtasks) to another home list of its project. Same project only; subtasks cannot move on their own.",
+    "WRITE",
+    { taskId: z.string(), listId: z.string().describe("Target list in the task's project, from list_projects") },
+    async ({ taskId, listId }) => {
+      await taskOk(taskId);
+      await listOk(listId);
+      await moveTask(ctx, { taskId, toListId: listId });
+      return listsOf(taskId);
+    },
+  );
+
+  const bulkTaskList = async (taskIds: string[], listId: string, op: (taskId: string) => Promise<void>) => {
+    await listOk(listId);
+    const ids = [...new Set(taskIds)];
+    for (const taskId of ids) await taskOk(taskId);
+    const updated: string[] = [];
+    const failed: { taskId: string; error: string }[] = [];
+    for (const taskId of ids) {
+      try {
+        await op(taskId);
+        updated.push(taskId);
+      } catch (e) {
+        if (e instanceof AppError) failed.push({ taskId, error: `${e.code}: ${e.message}` });
+        else throw e;
+      }
+    }
+    return { listId, updated, failed };
+  };
+
+  tool(
+    "move_tasks",
+    "Moves multiple top-level tasks (and their subtasks) to another home list of the same project in one call.",
+    "WRITE",
+    {
+      taskIds: z.array(z.string()).min(1).max(100),
+      listId: z.string().describe("Target list in the tasks' project, from list_projects"),
+    },
+    async ({ taskIds, listId }) => bulkTaskList(taskIds, listId, (taskId) => moveTask(ctx, { taskId, toListId: listId })),
+  );
+
+  tool(
+    "add_tasks_to_list",
+    "Also shows multiple tasks in another list of their project (for example Weekly Tasks) in one call; each task keeps its home list.",
+    "WRITE",
+    {
+      taskIds: z.array(z.string()).min(1).max(100),
+      listId: z.string().describe("A list of the tasks' project, from list_projects"),
+    },
+    async ({ taskIds, listId }) => bulkTaskList(taskIds, listId, (taskId) => addTaskToList(ctx, { taskId, listId })),
+  );
+
+  tool(
+    "remove_tasks_from_list",
+    "Undoes add_task_to_list for multiple tasks in one call: removes them from a list they were linked to without deleting them.",
+    "WRITE",
+    {
+      taskIds: z.array(z.string()).min(1).max(100),
+      listId: z.string(),
+    },
+    async ({ taskIds, listId }) => bulkTaskList(taskIds, listId, (taskId) => removeTaskFromList(ctx, { taskId, listId })),
   );
 
   tool("add_comment", "Adds a comment to a task (plain text). To mention and notify a member write @[Name](user:<id>) with an id from list_members.", "WRITE", { taskId: z.string(), text: z.string().min(1) }, async ({ taskId, text }) => {
