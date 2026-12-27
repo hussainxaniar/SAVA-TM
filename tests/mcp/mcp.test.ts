@@ -121,9 +121,27 @@ describe("tools by scope", () => {
     const write = await names(writeToken);
     expect(read).toEqual(["get_image", "get_my_tasks", "get_page", "get_task", "list_docs", "list_members", "list_projects", "list_tasks", "whoami"]);
     expect(write).toEqual(
-      [...read, "add_comment", "add_task_to_list", "assign_task", "create_doc", "create_page", "create_task", "quick_add", "remove_task_from_list", "rename_doc", "set_task_status", "update_page", "update_task"].sort(),
+      [
+        ...read,
+        "add_comment",
+        "add_task_to_list",
+        "add_tasks_to_list",
+        "assign_task",
+        "create_doc",
+        "create_page",
+        "create_task",
+        "move_task",
+        "move_tasks",
+        "quick_add",
+        "remove_task_from_list",
+        "remove_tasks_from_list",
+        "rename_doc",
+        "set_task_status",
+        "update_page",
+        "update_task",
+      ].sort(),
     );
-    expect(write.some((n: string) => /delete|archive|^move/.test(n))).toBe(false); // remove_task_from_list only unlinks; nothing deletes, moves between projects or archives
+    expect(write.some((n: string) => /delete|archive/.test(n))).toBe(false); // nothing deletes or archives
   });
 
   it("refuses a write tool for a READ token and changes nothing", async () => {
@@ -437,6 +455,66 @@ describe("add_task_to_list / remove_task_from_list", () => {
       expect(r.isError).toBe(true);
       expect(r.text).toContain("NOT_FOUND");
     }
+  });
+});
+
+describe("move_task and bulk list tools", () => {
+  it("moves a top-level task and its subtasks to another home list and refuses subtasks or foreign spaces", async () => {
+    const t = client(writeToken);
+    const parent = (await t.create_task({ title: "Move me", listId })).data;
+    const sub = (await t.create_task({ title: "Child", listId, parentId: parent.id })).data;
+
+    const moved = await t.move_task({ taskId: parent.id, listId: secondList });
+    expect(moved.isError).toBe(false);
+    expect(moved.data).toEqual({ taskId: parent.id, homeList: "Design", alsoIn: [] });
+    expect((await db.task.findUniqueOrThrow({ where: { id: sub.id } })).homeListId).toBe(secondList);
+    const log = await db.activity.findFirstOrThrow({ where: { taskId: parent.id, type: "MOVED_TO_LIST" } });
+    expect(log.payload).toMatchObject({ fromListId: listId, toListId: secondList, via: "mcp" });
+
+    // subtasks cannot move on their own
+    const subMove = await t.move_task({ taskId: sub.id, listId });
+    expect(subMove.isError).toBe(true);
+    expect(subMove.text).toContain("VALIDATION");
+
+    // READ token and foreign space refused
+    expect((await client(readToken).move_task({ taskId: parent.id, listId })).isError).toBe(true);
+    const other = await makeSpace({ boss: "OWNER" });
+    const op = await createProject(as(other.users.boss.id), { spaceId: other.space.id, name: "Theirs" });
+    const foreignTask = await createTask(as(other.users.boss.id), { listId: op.firstListId, title: "Secret" });
+    expect((await t.move_task({ taskId: foreignTask.id, listId: secondList })).text).toContain("NOT_FOUND");
+    expect((await t.move_task({ taskId: parent.id, listId: op.firstListId })).text).toContain("NOT_FOUND");
+  });
+
+  it("bulk moves, adds and removes multiple tasks in one call and enforces space isolation", async () => {
+    const t = client(writeToken);
+    const a = (await t.create_task({ title: "A", listId })).data;
+    const b = (await t.create_task({ title: "B", listId })).data;
+    const sub = (await t.create_task({ title: "Sub", listId, parentId: a.id })).data;
+
+    const linked = await t.add_tasks_to_list({ taskIds: [a.id, b.id], listId: secondList });
+    expect(linked.isError).toBe(false);
+    expect(linked.data).toEqual({ listId: secondList, updated: [a.id, b.id], failed: [] });
+
+    const unlinked = await t.remove_tasks_from_list({ taskIds: [a.id, b.id], listId: secondList });
+    expect(unlinked.isError).toBe(false);
+    expect(unlinked.data).toEqual({ listId: secondList, updated: [a.id, b.id], failed: [] });
+
+    // bulk move reports per-task validation errors (subtask) while moving valid top-level tasks
+    const moved = await t.move_tasks({ taskIds: [a.id, sub.id, b.id], listId: secondList });
+    expect(moved.isError).toBe(false);
+    expect(moved.data.updated).toEqual([a.id, b.id]);
+    expect(moved.data.failed).toHaveLength(1);
+    expect(moved.data.failed[0].taskId).toBe(sub.id);
+    expect(moved.data.failed[0].error).toContain("VALIDATION");
+
+    // any foreign id rejects the whole call with NOT_FOUND before changing anything
+    const other = await makeSpace({ boss: "OWNER" });
+    const op = await createProject(as(other.users.boss.id), { spaceId: other.space.id, name: "Theirs" });
+    const foreignTask = await createTask(as(other.users.boss.id), { listId: op.firstListId, title: "Secret" });
+    const denied = await t.move_tasks({ taskIds: [a.id, foreignTask.id], listId });
+    expect(denied.isError).toBe(true);
+    expect(denied.text).toContain("NOT_FOUND");
+    expect((await db.task.findUniqueOrThrow({ where: { id: a.id } })).homeListId).toBe(secondList);
   });
 });
 
