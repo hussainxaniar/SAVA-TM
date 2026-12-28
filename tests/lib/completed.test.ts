@@ -190,21 +190,21 @@ describe("paceBarHeight", () => {
 });
 
 describe("buildLeaderboard", () => {
-  it("ranks members by credited tasks, with shares of all completed tasks", () => {
+  it("ranks members by credited tasks, with shares of all credits", () => {
     const tasks = [
       makeTask("1", new Date(), { assignees: [u1] }),
       makeTask("2", new Date(), { assignees: [u1] }),
       makeTask("3", new Date(), { assignees: [u1, u2] }),
-      makeTask("4", new Date(), { assignees: [u2] }),
+      makeTask("4", new Date(), { assignees: [u1, u2] }),
       makeTask("5", new Date(), { assignees: [] }),
     ];
 
     const lb = buildLeaderboard(tasks, [u1, u2, u3]);
     expect(lb.entries.map((e) => [e.rank, e.user.id, e.count, e.barPct])).toEqual([
-      [1, "u1", 3, 100],
-      [2, "u2", 2, 67],
+      [1, "u1", 4, 100],
+      [2, "u2", 2, 50],
     ]);
-    expect(lb.entries.map((e) => e.sharePct)).toEqual([60, 40]); // of 5 tasks, one credited to nobody
+    expect(lb.entries.map((e) => e.sharePct)).toEqual([67, 33]); // of 6 credits, not of 5 tasks
     expect(lb.uncreditedCount).toBe(1);
   });
 });
