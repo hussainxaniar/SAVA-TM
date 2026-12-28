@@ -1,13 +1,14 @@
 "use client";
 
-import type { DailyPaceSummary } from "@/lib/completed";
+import { MAX_WIDE_BARS, type DailyPaceSummary } from "@/lib/completed";
 import { cn } from "@/lib/utils";
 
 const TRACK_MAX_PX = 62;
 
 /**
  * Bold Daily Pace card: total completed, comparison delta pill, average/peak subtitle, and
- * wide vertical bars inside subtle tracks (current day highlighted in done green).
+ * vertical bars inside subtle tracks (current day highlighted in done green). With many bars (a
+ * month of days) they get thin, counts hide on phones and most labels are dropped.
  */
 export function DailyPaceCard({
   total,
@@ -24,8 +25,10 @@ export function DailyPaceCard({
 }) {
   const peakText =
     pace.peakCount > 0 && pace.peakLabels.length > 0
-      ? ` · Peak ${pace.peakCount} on ${pace.peakLabels.join(" & ")}`
+      ? ` · Peak ${pace.peakCount} ${pace.weekly ? "in" : "on"} ${pace.peakLabels.join(" & ")}`
       : "";
+
+  const dense = pace.buckets.length > MAX_WIDE_BARS;
 
   return (
     <section className="flex flex-col justify-between rounded-lg border border-border bg-background px-[18px] py-4">
@@ -59,7 +62,7 @@ export function DailyPaceCard({
         </div>
       </div>
 
-      <div className="mt-3 flex items-end gap-2 sm:gap-2.5">
+      <div className={cn("mt-3 flex items-end", dense ? "gap-[2px] sm:gap-[3px]" : "gap-2 sm:gap-2.5")}>
         {pace.buckets.map((bucket) => {
           const empty = bucket.count === 0;
           const barHeight =
@@ -71,11 +74,15 @@ export function DailyPaceCard({
             <div
               key={bucket.key}
               title={bucket.tooltip}
-              className="flex h-[112px] min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+              className={cn(
+                "flex h-[112px] min-w-0 flex-1 flex-col items-center justify-end gap-1.5",
+                bucket.future && "opacity-40",
+              )}
             >
               <span
                 className={cn(
-                  "text-xs leading-[14px] tabular-nums",
+                  "h-[14px] leading-[14px] tabular-nums",
+                  dense ? "text-[10px] max-sm:hidden" : "text-xs",
                   bucket.highlight
                     ? "font-bold text-done"
                     : empty
@@ -83,12 +90,16 @@ export function DailyPaceCard({
                       : "font-semibold text-foreground/80",
                 )}
               >
-                {bucket.count}
+                {bucket.future || (dense && empty) ? "" : bucket.count}
               </span>
-              <div className="flex h-[68px] w-full max-w-[34px] items-end justify-center rounded-md bg-sidebar p-[3px]">
+              <div className={cn(
+                  "flex h-[68px] w-full max-w-[34px] items-end justify-center bg-sidebar",
+                  dense ? "rounded-[3px] py-[3px]" : "rounded-md p-[3px]",
+                )}>
                 <div
                   className={cn(
-                    "w-full rounded-[4px] transition-all duration-200",
+                    "w-full transition-all duration-200",
+                    dense ? "rounded-[3px]" : "rounded-[4px]",
                     bucket.highlight
                       ? "bg-done"
                       : empty
@@ -100,7 +111,8 @@ export function DailyPaceCard({
               </div>
               <span
                 className={cn(
-                  "truncate text-[11px] leading-[14px]",
+                  "h-[14px] text-[11px] leading-[14px]",
+                  dense ? "whitespace-nowrap" : "max-w-full truncate",
                   bucket.highlight ? "font-bold text-done" : "font-medium text-muted-foreground",
                 )}
               >

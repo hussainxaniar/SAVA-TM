@@ -209,18 +209,28 @@ export function stepCompletedAnchor(
 
 export type PaceBucket = {
   key: string;
+  /** Under the bar; empty where the bars are too close together to label each one. */
   label: string;
   tooltip: string;
   count: number;
   highlight: boolean;
+  /** Starts after today: drawn faded and without its 0. */
+  future: boolean;
 };
+
+/** One bar per day up to this many days (a full month), 7-day bars above it. */
+const MAX_DAILY_BARS = 31;
+/** With more bars than this only about one in seven is labelled. */
+export const MAX_WIDE_BARS = 14;
 
 export type DailyPaceSummary = {
   buckets: PaceBucket[];
   maxCount: number;
   avgPerDay: number;
   peakCount: number;
+  /** "Thu & Mon", "Dec 8", or a 7-day span ("Dec 8 – Dec 14") when `weekly`. */
   peakLabels: string[];
+  weekly: boolean;
   deltaPct: number | null;
   deltaLabel: string | null;
   deltaPositive: boolean;
@@ -228,8 +238,8 @@ export type DailyPaceSummary = {
 
 /**
  * Builds the vertical bar chart buckets and summary stats (average/day, peak day, delta %).
- * Ranges up to 14 days render one bar per day; longer ranges group into weekly bars so the
- * chart stays legible and bold.
+ * Ranges up to a month render one bar per day; longer ranges group into 7-day bars so the
+ * chart stays legible.
  */
 export function buildDailyPace(opts: {
   periodTotal: number;
@@ -262,9 +272,10 @@ export function buildDailyPace(opts: {
   }
 
   const highlightKey = toLocalDateKey(highlightDay);
-  let buckets: PaceBucket[];
+  const weekly = days.length > MAX_DAILY_BARS;
+  let buckets: (PaceBucket & { peakLabel: string })[];
 
-  if (days.length <= 14) {
+  if (!weekly) {
     buckets = days.map((day) => {
       const key = toLocalDateKey(day);
       const count = countsByDay.get(key) ?? 0;
@@ -274,10 +285,12 @@ export function buildDailyPace(opts: {
         tooltip: `${format(day, "EEE, MMM d")}: ${count} task${count === 1 ? "" : "s"}`,
         count,
         highlight: key === highlightKey,
+        future: day.getTime() > now.getTime(),
+        peakLabel: days.length <= 7 ? format(day, "EEE") : format(day, "MMM d"),
       };
     });
   } else {
-    // Group into 7-day buckets for Month / long Custom ranges.
+    // Group into 7-day buckets for long Custom ranges.
     buckets = [];
     for (let i = 0; i < days.length; i += 7) {
       const slice = days.slice(i, i + 7);
@@ -296,13 +309,26 @@ export function buildDailyPace(opts: {
         tooltip: `${format(first, "MMM d")} – ${format(last, "MMM d")}: ${count} task${count === 1 ? "" : "s"}`,
         count,
         highlight: containsHighlight,
+        future: first.getTime() > now.getTime(),
+        peakLabel: `${format(first, "MMM d")} – ${format(last, "MMM d")}`,
       });
     }
   }
 
+  // Close bars: label the 1st, 8th, 15th… and the highlighted one, dropping any label it would touch.
+  if (buckets.length > MAX_WIDE_BARS) {
+    const step = weekly ? Math.ceil(buckets.length / 6) : 7;
+    const marked = buckets.findIndex((b) => b.highlight);
+    const reach = weekly ? step - 1 : 1;
+    buckets = buckets.map((b, i) => {
+      const show = i === marked || (i % step === 0 && (marked === -1 || Math.abs(i - marked) > reach));
+      return show ? b : { ...b, label: "" };
+    });
+  }
+
   const maxCount = Math.max(0, ...buckets.map((b) => b.count));
   const peakBuckets = maxCount > 0 ? buckets.filter((b) => b.count === maxCount) : [];
-  const peakLabels = peakBuckets.slice(0, 2).map((b) => b.label);
+  const peakLabels = peakBuckets.slice(0, 2).map((b) => b.peakLabel);
 
   // The average describes the bars on screen, over the days that have happened so far.
   const charted = days.reduce((sum, day) => sum + (countsByDay.get(toLocalDateKey(day)) ?? 0), 0);
@@ -330,6 +356,7 @@ export function buildDailyPace(opts: {
     avgPerDay,
     peakCount: maxCount,
     peakLabels,
+    weekly,
     deltaPct,
     deltaLabel,
     deltaPositive,
@@ -495,6 +522,46 @@ export function groupCompletedTasks<T extends CompletedTaskLike>(
   return [...map.values()];
 }
 
+// ---------- Subtasks ----------
+
+export type CompletedRow<T extends CompletedTaskLike> = {
+  task: T;
+  /** 0, or how deep the row sits under parents shown in the same group. */
+  depth: number;
+  /** Subtasks nested under this row, at any depth. */
+  nestedCount: number;
+};
+
+/**
+ * The rows of one group, with subtasks right under their parent when it is in the same group.
+ * A subtask whose parent isn't there (still open, finished in another period or group, or
+ * filtered out) is a row of its own. Without `expanded`, everything is shown.
+ */
+export function nestCompletedRows<T extends CompletedTaskLike>(
+  tasks: readonly T[],
+  expanded?: ReadonlySet<string>,
+): CompletedRow<T>[] {
+  const here = new Set(tasks.map((t) => t.id));
+  const childrenOf = new Map<string, T[]>();
+  const roots: T[] = [];
+  for (const task of tasks) {
+    if (task.parentId === null || !here.has(task.parentId)) roots.push(task);
+    else childrenOf.set(task.parentId, [...(childrenOf.get(task.parentId) ?? []), task]);
+  }
+
+  const rows: CompletedRow<T>[] = [];
+  /** Adds the task's rows (unless a parent above is collapsed) and returns how many tasks they hold. */
+  const visit = (task: T, depth: number, visible: boolean): number => {
+    const row: CompletedRow<T> = { task, depth, nestedCount: 0 };
+    if (visible) rows.push(row);
+    const open = visible && (!expanded || expanded.has(task.id));
+    for (const child of childrenOf.get(task.id) ?? []) row.nestedCount += visit(child, depth + 1, open);
+    return row.nestedCount + 1;
+  };
+  for (const root of roots) visit(root, 0, true);
+  return rows;
+}
+
 /** Local completion time label for a row, e.g. "10:14 AM". */
 export function formatCompletedTime(iso: string | null): string {
   if (!iso) return "";
@@ -503,7 +570,7 @@ export function formatCompletedTime(iso: string | null): string {
   return format(d, "h:mm a");
 }
 
-/** Builds a clean Markdown summary suitable for standups and weekly check-ins. */
+/** Builds a clean Markdown summary suitable for standups and weekly check-ins; subtasks are indented. */
 export function formatRecapMarkdown<T extends CompletedTaskLike>(opts: {
   spaceName: string;
   rangeLabel: string;
@@ -517,10 +584,10 @@ export function formatRecapMarkdown<T extends CompletedTaskLike>(opts: {
   ];
   for (const group of opts.groups) {
     lines.push(`### ${group.label} (${group.tasks.length})`);
-    for (const task of group.tasks) {
+    for (const { task, depth } of nestCompletedRows(group.tasks)) {
       const people =
         task.creditedTo.length > 0 ? ` — ${task.creditedTo.map((u) => u.name).join(", ")}` : "";
-      lines.push(`- [x] ${task.title} (${task.projectName} / ${task.listName})${people}`);
+      lines.push(`${"  ".repeat(depth)}- [x] ${task.title} (${task.projectName} / ${task.listName})${people}`);
     }
     lines.push("");
   }
