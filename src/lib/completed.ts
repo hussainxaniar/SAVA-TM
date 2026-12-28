@@ -364,6 +364,18 @@ export function buildDailyPace(opts: {
   };
 }
 
+const EMPTY_BAR_PX = 4;
+
+/**
+ * Height of a bar's fill. Every task adds the same height, starting just above the stub an empty
+ * bar shows, so a small count beside a big one stays visible and still differs from its neighbours.
+ */
+export function paceBarHeight(count: number, maxCount: number, trackPx: number): number {
+  if (count <= 0 || maxCount <= 0) return EMPTY_BAR_PX;
+  const base = EMPTY_BAR_PX + 2;
+  return Math.round(base + (count / maxCount) * (trackPx - base));
+}
+
 // ---------- Leaderboard ----------
 
 export type LeaderboardEntry = {

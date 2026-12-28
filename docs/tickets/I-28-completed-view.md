@@ -59,3 +59,5 @@ This ticket was written after the merge: the work arrived as a pull request with
   run; on the first, flow 8 (calendar drag) found one of its two blocks after the reload. Cause not found; the calendar was not changed.
 - **Chart hover (asked for by the owner the same day):** hovering a bar lights up its column and shows the date and count at once; on
   touch a tap does the same; by keyboard, focus the chart and use the arrow keys, Home / End and Escape. Replaces the browser tooltip.
+- **Bar heights (reported by the owner the same day):** a 12px minimum made 1, 5 and 12 tasks look alike next to a day of 58. Fills now grow
+  evenly from just above the empty stub (`paceBarHeight`).
