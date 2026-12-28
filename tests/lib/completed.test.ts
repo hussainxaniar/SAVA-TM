@@ -26,6 +26,7 @@ function makeTask(
     title: `Task ${id}`,
     completedAt: completedAt.toISOString(),
     assignees: [u1],
+    creditedTo: over.assignees ?? [u1],
     parentId: null,
     parentTitle: null,
     projectId: "p1",
@@ -93,12 +94,11 @@ describe("buildDailyPace", () => {
       periodTotal: 14,
       previousTotal: 11,
       comparisonLabel: "vs last week",
-      rangeFrom: from,
-      rangeTo: to,
       paceFrom: from,
       paceTo: to,
       samples,
       highlightDay: new Date(2026, 11, 28, 11, 0),
+      now: new Date(2026, 11, 28, 11, 0),
     });
 
     expect(pace.buckets.map((b) => b.count)).toEqual([1, 1, 0, 1, 3, 4, 4]);
@@ -111,6 +111,30 @@ describe("buildDailyPace", () => {
     expect(pace.deltaPositive).toBe(true);
   });
 
+  it("averages the charted days, leaving out days still to come", () => {
+    const now = new Date(2026, 11, 30, 11, 0); // Wednesday of a Monday to Sunday week
+    const day = (d: number) => ({ completedAt: new Date(2026, 11, d, 9, 0).toISOString() });
+    const base = { previousTotal: 0, comparisonLabel: "", now };
+    const week = buildDailyPace({
+      ...base,
+      periodTotal: 6,
+      paceFrom: new Date(2026, 11, 28),
+      paceTo: new Date(2027, 0, 3, 23, 59),
+      samples: [28, 28, 29, 29, 30, 30].map(day),
+    });
+    expect(week.avgPerDay).toBe(2); // 6 over 3 days, not 7
+
+    // Today: the total is one day, the chart (and its average) covers seven.
+    const today = buildDailyPace({
+      ...base,
+      periodTotal: 4,
+      paceFrom: new Date(2026, 11, 24),
+      paceTo: new Date(2026, 11, 30, 23, 59),
+      samples: [26, 26, 26, 30, 30, 30, 30].map(day),
+    });
+    expect(today.avgPerDay).toBe(1);
+  });
+
   it("buckets long ranges (>14 days) into weekly bars", () => {
     const from = new Date(2026, 11, 1, 0, 0);
     const to = new Date(2026, 11, 31, 23, 59);
@@ -118,8 +142,6 @@ describe("buildDailyPace", () => {
       periodTotal: 2,
       previousTotal: 0,
       comparisonLabel: "vs last month",
-      rangeFrom: from,
-      rangeTo: to,
       paceFrom: from,
       paceTo: to,
       samples: [
@@ -137,7 +159,7 @@ describe("buildDailyPace", () => {
 });
 
 describe("buildLeaderboard", () => {
-  it("ranks members by completions and tracks unassigned tasks separately", () => {
+  it("ranks members by credited tasks, with shares of all completed tasks", () => {
     const tasks = [
       makeTask("1", new Date(), { assignees: [u1] }),
       makeTask("2", new Date(), { assignees: [u1] }),
@@ -151,7 +173,8 @@ describe("buildLeaderboard", () => {
       [1, "u1", 3, 100],
       [2, "u2", 2, 67],
     ]);
-    expect(lb.unassignedCount).toBe(1);
+    expect(lb.entries.map((e) => e.sharePct)).toEqual([60, 40]); // of 5 tasks, one credited to nobody
+    expect(lb.uncreditedCount).toBe(1);
   });
 });
 

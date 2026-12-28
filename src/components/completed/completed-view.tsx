@@ -158,7 +158,7 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
   const filteredTasks = useMemo(
     () =>
       assigneeId
-        ? projectFilteredTasks.filter((t) => t.assignees.some((a) => a.id === assigneeId))
+        ? projectFilteredTasks.filter((t) => t.creditedTo.some((u) => u.id === assigneeId))
         : projectFilteredTasks,
     [projectFilteredTasks, assigneeId],
   );
@@ -166,7 +166,7 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
   // Summary counts per project (respects the active assignee filter so chips stay accurate).
   const projectCounts = useMemo(() => {
     const byAssignee = assigneeId
-      ? data.tasks.filter((t) => t.assignees.some((a) => a.id === assigneeId))
+      ? data.tasks.filter((t) => t.creditedTo.some((u) => u.id === assigneeId))
       : data.tasks;
     const map = new Map<string, number>();
     for (const t of byAssignee) map.set(t.projectId, (map.get(t.projectId) ?? 0) + 1);
@@ -179,7 +179,7 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
     () =>
       data.paceSamples.filter((s) => {
         if (projectId && s.projectId !== projectId) return false;
-        if (assigneeId && !s.assigneeIds.includes(assigneeId)) return false;
+        if (assigneeId && !s.creditedIds.includes(assigneeId)) return false;
         return true;
       }),
     [data.paceSamples, projectId, assigneeId],
@@ -189,7 +189,7 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
     () =>
       data.previousSamples.filter((s) => {
         if (projectId && s.projectId !== projectId) return false;
-        if (assigneeId && !s.assigneeIds.includes(assigneeId)) return false;
+        if (assigneeId && !s.creditedIds.includes(assigneeId)) return false;
         return true;
       }).length,
     [data.previousSamples, projectId, assigneeId],
@@ -201,8 +201,6 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
         periodTotal: filteredTasks.length,
         previousTotal: filteredPreviousTotal,
         comparisonLabel: resolved.comparisonLabel,
-        rangeFrom: resolved.from,
-        rangeTo: resolved.to,
         paceFrom: resolved.paceFrom,
         paceTo: resolved.paceTo,
         samples: filteredPaceSamples,
@@ -651,7 +649,14 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
               <DailyPaceCard
                 total={filteredTasks.length}
                 pace={pace}
-                caption={period === "today" ? "Last 7 days" : undefined}
+                totalLabel={period === "today" ? resolved.periodLabel : "done"}
+            caption={
+              period !== "today"
+                ? undefined
+                : resolved.canStepForward
+                  ? `7 days to ${resolved.periodLabel}`
+                  : "Last 7 days"
+            }
               />
               <LeaderboardCard
                 leaderboard={leaderboard}

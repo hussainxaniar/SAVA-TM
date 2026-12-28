@@ -37,12 +37,14 @@ export type CompletedTaskLike = Pick<
   projectName: string;
   projectColor: string;
   listName: string;
+  /** Who the completion counts for: assignees, else the parent's, else whoever completed it. */
+  creditedTo: UserLite[];
 };
 
 export type CompletedSample = {
   completedAt: string;
   projectId: string;
-  assigneeIds: string[];
+  creditedIds: string[];
 };
 
 export type ResolvedCompletedRange = {
@@ -233,23 +235,21 @@ export function buildDailyPace(opts: {
   periodTotal: number;
   previousTotal: number;
   comparisonLabel: string;
-  rangeFrom: Date;
-  rangeTo: Date;
   paceFrom: Date;
   paceTo: Date;
   samples: readonly { completedAt: string }[];
   highlightDay?: Date;
+  now?: Date;
 }): DailyPaceSummary {
   const {
     periodTotal,
     previousTotal,
     comparisonLabel,
-    rangeFrom,
-    rangeTo,
     paceFrom,
     paceTo,
     samples,
     highlightDay = new Date(),
+    now = new Date(),
   } = opts;
 
   const days = eachDayOfInterval({ start: startOfDay(paceFrom), end: startOfDay(paceTo) });
@@ -304,8 +304,10 @@ export function buildDailyPace(opts: {
   const peakBuckets = maxCount > 0 ? buckets.filter((b) => b.count === maxCount) : [];
   const peakLabels = peakBuckets.slice(0, 2).map((b) => b.label);
 
-  const periodDays = Math.max(1, differenceInCalendarDays(startOfDay(rangeTo), startOfDay(rangeFrom)) + 1);
-  const avgPerDay = Math.round((periodTotal / periodDays) * 10) / 10;
+  // The average describes the bars on screen, over the days that have happened so far.
+  const charted = days.reduce((sum, day) => sum + (countsByDay.get(toLocalDateKey(day)) ?? 0), 0);
+  const elapsedDays = Math.max(1, days.filter((day) => day.getTime() <= now.getTime()).length);
+  const avgPerDay = Math.round((charted / elapsedDays) * 10) / 10;
 
   let deltaPct: number | null = null;
   let deltaLabel: string | null = null;
@@ -346,33 +348,33 @@ export type LeaderboardEntry = {
 
 export type LeaderboardSummary = {
   entries: LeaderboardEntry[];
-  unassignedCount: number;
+  /** Tasks that count for nobody (no assignee, and no record of who completed them). */
+  uncreditedCount: number;
 };
 
 /**
- * Ranks space members by completed tasks in the current filtered set. Tasks with multiple
- * assignees credit each assignee; unassigned tasks are counted separately.
+ * Ranks space members by the completed tasks that count for them (`creditedTo`) in the current
+ * filtered set. A task credited to several people counts for each, so shares (of all completed
+ * tasks) can add up to more than 100%.
  */
 export function buildLeaderboard(
-  tasks: readonly Pick<CompletedTaskLike, "assignees">[],
+  tasks: readonly Pick<CompletedTaskLike, "creditedTo">[],
   members: readonly UserLite[],
 ): LeaderboardSummary {
   const counts = new Map<string, { user: UserLite; count: number }>();
   for (const m of members) counts.set(m.id, { user: m, count: 0 });
 
-  let unassignedCount = 0;
-  let totalCredits = 0;
+  let uncreditedCount = 0;
 
   for (const task of tasks) {
-    if (task.assignees.length === 0) {
-      unassignedCount++;
+    if (task.creditedTo.length === 0) {
+      uncreditedCount++;
       continue;
     }
-    for (const user of task.assignees) {
+    for (const user of task.creditedTo) {
       const existing = counts.get(user.id);
       if (existing) existing.count++;
       else counts.set(user.id, { user, count: 1 });
-      totalCredits++;
     }
   }
 
@@ -387,10 +389,10 @@ export function buildLeaderboard(
       user: item.user,
       rank: index + 1,
       count: item.count,
-      sharePct: totalCredits > 0 ? Math.round((item.count / totalCredits) * 100) : 0,
+      sharePct: Math.round((item.count / tasks.length) * 100),
       barPct: Math.max(8, Math.round((item.count / maxCount) * 100)),
     })),
-    unassignedCount,
+    uncreditedCount,
   };
 }
 
@@ -440,7 +442,7 @@ export function groupCompletedTasks<T extends CompletedTaskLike>(
   if (groupBy === "assignee") {
     const map = new Map<string, CompletedTaskGroup<T>>();
     for (const task of sorted) {
-      const primary = task.assignees[0] ?? null;
+      const primary = task.creditedTo[0] ?? null;
       const key = primary ? `assignee:${primary.id}` : "assignee:unassigned";
       let group = map.get(key);
       if (!group) {
@@ -517,7 +519,7 @@ export function formatRecapMarkdown<T extends CompletedTaskLike>(opts: {
     lines.push(`### ${group.label} (${group.tasks.length})`);
     for (const task of group.tasks) {
       const people =
-        task.assignees.length > 0 ? ` — ${task.assignees.map((u) => u.name).join(", ")}` : "";
+        task.creditedTo.length > 0 ? ` — ${task.creditedTo.map((u) => u.name).join(", ")}` : "";
       lines.push(`- [x] ${task.title} (${task.projectName} / ${task.listName})${people}`);
     }
     lines.push("");

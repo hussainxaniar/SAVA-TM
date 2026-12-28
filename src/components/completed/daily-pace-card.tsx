@@ -11,10 +11,13 @@ const TRACK_MAX_PX = 62;
  */
 export function DailyPaceCard({
   total,
+  totalLabel,
   pace,
   caption,
 }: {
   total: number;
+  /** Under the total: "done", or the day it covers when the chart shows more days than that. */
+  totalLabel: string;
   pace: DailyPaceSummary;
   /** Optional override caption (e.g. "Last 7 days" when viewing Today). */
   caption?: string;
@@ -52,7 +55,7 @@ export function DailyPaceCard({
           <div className="text-2xl font-bold leading-[26px] tracking-[-0.02em] text-foreground tabular-nums">
             {total}
           </div>
-          <div className="text-[11px] leading-[14px] text-muted-foreground">done</div>
+          <div className="text-[11px] leading-[14px] text-muted-foreground">{totalLabel}</div>
         </div>
       </div>
 

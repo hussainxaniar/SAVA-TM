@@ -13,7 +13,7 @@ This ticket was written after the merge: the work arrived as a pull request with
 - Periods: Today, This week (Monday first), This month, Custom (up to 366 days), with previous / next.
 - **Daily pace:** total, change against the previous period, average, peak. Bars are days up to 14 days, else 7-day blocks counted
   from the first day of the range. Today shows the 7 days ending today.
-- **Leaderboard:** the top 5 members by completed tasks. A task with several assignees counts for each. Click a member to filter.
+- **Leaderboard:** the top 5 members by completed tasks, with the credit order below. Click a member to filter.
 - Tasks grouped by day, project or assignee; member and project filters; **Copy recap** (Markdown); **Reopen** with a 10 s Undo.
 - Subtasks are listed as rows of their own ("in Parent"), not nested under the parent.
 
@@ -38,3 +38,14 @@ This ticket was written after the merge: the work arrived as a pull request with
 - Browser (desktop Chrome, server in UTC, browser in Asia/Kabul): time zone, Reopen by keyboard, Undo, dialog refresh, no console errors.
   The Chrome tab crashed once and not again in two full reruns; cause not found.
 - **Not verified:** `pnpm e2e` was not run; no real phone; no dark mode check; not checked signed in on tm.sava.af.
+
+## Follow-up, 2026-12-28 (owner's feedback on the live page)
+
+- **Credit:** a task counts for its assignees; else for those of the nearest assigned ancestor (people usually assign only the
+  parent); else for the person who completed it. No "done by" column: it is the actor of the activity row written with `completedAt`
+  (`loadCredits`). A completion caused by an Admin changing a status's category has no such row, so it can count for nobody.
+  The member filter, group by assignee and Copy recap use the same credit; the Assignee column still shows real assignees.
+- The leaderboard count says "N tasks", and the share is of all completed tasks (it was of assigned ones only).
+- The pace average covers the charted days up to today (Today divided one day's total; This week counted days to come).
+- Checks: typecheck, lint, 412 tests, production build; desktop Chrome in dark mode and at phone width. `pnpm e2e` not run.
+- Open ideas, not decided: collapsible subtasks, one bar per day in This month.

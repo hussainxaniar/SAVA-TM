@@ -839,7 +839,7 @@ Open tasks assigned to me across the current space, grouped: **Overdue**, **Toda
 
 ### 9.5a Completed (I-28)
 
-What the space finished in a period: Today, This week (Monday first), This month or Custom, always in the browser's time zone. A daily pace chart, a leaderboard, and the tasks grouped by day, project or assignee, with member and project filters, Copy recap (Markdown) and Reopen with Undo (6.2.2). Same task dialog.
+What the space finished in a period: Today, This week (Monday first), This month or Custom, always in the browser's time zone. A daily pace chart, a leaderboard, and the tasks grouped by day, project or assignee, with member and project filters, Copy recap (Markdown) and Reopen with Undo (6.2.2). Same task dialog. **Credit** (leaderboard, member filter, group by assignee, recap names): the task's assignees; else those of the nearest assigned ancestor; else the person who completed it, read from the activity row written with `completedAt`.
 
 ### 9.6 Settings pages
 
