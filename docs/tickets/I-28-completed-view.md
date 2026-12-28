@@ -57,3 +57,5 @@ This ticket was written after the merge: the work arrived as a pull request with
 - **This month:** 31 thin daily bars; labels on the 1st, 8th, 15th, 22nd, 29th and today; phones hide the counts above the bars.
 - Checks: typecheck, lint, 416 tests, production build; desktop Chrome and phone width, light and dark. `pnpm e2e`: 11/11 on the second
   run; on the first, flow 8 (calendar drag) found one of its two blocks after the reload. Cause not found; the calendar was not changed.
+- **Chart hover (asked for by the owner the same day):** hovering a bar lights up its column and shows the date and count at once; on
+  touch a tap does the same; by keyboard, focus the chart and use the arrow keys, Home / End and Escape. Replaces the browser tooltip.
