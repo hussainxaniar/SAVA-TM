@@ -185,9 +185,9 @@ Every UI ticket is verified in a real browser by the Architect. Recipe:
   Don't paste secrets into chat; the owner generates production values themselves.
 - Local DB: Docker `sava-postgres` (`pnpm db:up`), databases `sava_dev` and `sava_test`; tests (`pnpm test`, ~10 s) use
   `TEST_DATABASE_URL`. `resetDb` refuses the `public` schema unless that is set. Schema changes: edit `prisma/schema.prisma`,
-  `npx prisma migrate dev --name <what>`; Vercel runs `prisma migrate deploy` in `pnpm build:vercel`.
+  `npx prisma migrate dev --name <what>`; production applies them on deploy (blueprint 13.5).
 - Git: work on `main`, small commits with the attribution trailer the session specifies. **Push only when the owner says "push"**
-  (Vercel auto-deploys `main`). Commit architect and implementer parts separately where possible. Don't use `git stash`, `reset --hard`
+  (Coolify redeploys tm.sava.af on every push to `main`). Changes that need no deploy, such as docs, go to `develop`. Commit architect and implementer parts separately where possible. Don't use `git stash`, `reset --hard`
   or force pushes.
 - Tests: services get real-database tests (`tests/services`), pure logic gets unit tests (`tests/lib`). Google is always faked:
   `googleApi` in `src/server/google/api.ts` is the only module that touches Google, and tests `vi.spyOn` its methods.

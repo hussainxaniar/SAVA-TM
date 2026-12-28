@@ -693,6 +693,7 @@ getListView(ctx, { listId }): Promise<{ list: { id; name; subtaskDisplay }; stat
   // returns Visible(L) incl. completed; client applies NESTED/SEPARATE rendering and sort (Section 6.7)
 getTask(ctx, { taskId }): Promise<TaskDetailDTO>
 getMyTasks(ctx, { spaceId }): Promise<{ tasks: MyTaskDTO[]; statusesByProject }>     // assigned to me, open only; + each project's statuses
+getCompletedView(ctx, { spaceId, from, to, prevFrom?, prevTo?, paceFrom?, paceTo? })  // completed in [from, to] (I-28); max 366 days
 
 createTask(ctx, {
   listId, title, parentId?, description?, priority?, statusId?,
@@ -835,6 +836,10 @@ Design: `docs/design/task-dialog-empty.jpg` (new task) and `task-dialog-filled.j
 ### 9.5 My Tasks
 
 Open tasks assigned to me across the current space, grouped: **Overdue**, **Today**, **Next 7 days**, **Later**, **No date**. Each row shows its project/list as muted text. Same row component and task dialog.
+
+### 9.5a Completed (I-28)
+
+What the space finished in a period: Today, This week (Monday first), This month or Custom, always in the browser's time zone. A daily pace chart, a leaderboard, and the tasks grouped by day, project or assignee, with member and project filters, Copy recap (Markdown) and Reopen with Undo (6.2.2). Same task dialog.
 
 ### 9.6 Settings pages
 
