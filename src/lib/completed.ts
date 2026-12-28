@@ -211,7 +211,8 @@ export type PaceBucket = {
   key: string;
   /** Under the bar; empty where the bars are too close together to label each one. */
   label: string;
-  tooltip: string;
+  /** The day or span in full, for the label shown on hover. */
+  dateLabel: string;
   count: number;
   highlight: boolean;
   /** Starts after today: drawn faded and without its 0. */
@@ -282,7 +283,7 @@ export function buildDailyPace(opts: {
       return {
         key,
         label: days.length <= 7 ? format(day, "EEE") : format(day, "d"),
-        tooltip: `${format(day, "EEE, MMM d")}: ${count} task${count === 1 ? "" : "s"}`,
+        dateLabel: format(day, "EEE, MMM d"),
         count,
         highlight: key === highlightKey,
         future: day.getTime() > now.getTime(),
@@ -306,7 +307,7 @@ export function buildDailyPace(opts: {
       buckets.push({
         key: toLocalDateKey(first),
         label: format(first, "MMM d"),
-        tooltip: `${format(first, "MMM d")} – ${format(last, "MMM d")}: ${count} task${count === 1 ? "" : "s"}`,
+        dateLabel: `${format(first, "MMM d")} – ${format(last, "MMM d")}`,
         count,
         highlight: containsHighlight,
         future: first.getTime() > now.getTime(),

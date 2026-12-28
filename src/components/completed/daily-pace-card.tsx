@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { MAX_WIDE_BARS, type DailyPaceSummary } from "@/lib/completed";
 import { cn } from "@/lib/utils";
 
@@ -8,7 +9,8 @@ const TRACK_MAX_PX = 62;
 /**
  * Bold Daily Pace card: total completed, comparison delta pill, average/peak subtitle, and
  * vertical bars inside subtle tracks (current day highlighted in done green). With many bars (a
- * month of days) they get thin, counts hide on phones and most labels are dropped.
+ * month of days) they get thin, counts hide on phones and most labels are dropped. Hovering a bar,
+ * tapping it, or focusing the chart and using the arrow keys shows its date and count.
  */
 export function DailyPaceCard({
   total,
@@ -28,7 +30,28 @@ export function DailyPaceCard({
       ? ` · Peak ${pace.peakCount} ${pace.weekly ? "in" : "on"} ${pace.peakLabels.join(" & ")}`
       : "";
 
-  const dense = pace.buckets.length > MAX_WIDE_BARS;
+  const { buckets } = pace;
+  const dense = buckets.length > MAX_WIDE_BARS;
+
+  // By key, so the label goes away by itself when another period no longer has that bar.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const activeIndex = buckets.findIndex((b) => b.key === activeKey);
+  const active = activeIndex === -1 ? null : buckets[activeIndex];
+  const activePct = ((activeIndex + 0.5) / buckets.length) * 100;
+  // Where the keyboard starts: today's bar, else the last one.
+  const today = buckets.findIndex((b) => b.highlight);
+  const startIndex = today === -1 ? buckets.length - 1 : today;
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    const from = active ? activeIndex : startIndex;
+    const to = { ArrowLeft: active ? from - 1 : from, ArrowRight: active ? from + 1 : from, Home: 0, End: buckets.length - 1 }[e.key];
+    if (to !== undefined) {
+      e.preventDefault();
+      setActiveKey(buckets[Math.min(buckets.length - 1, Math.max(0, to))].key);
+    } else if (e.key === "Escape") {
+      setActiveKey(null);
+    }
+  }
 
   return (
     <section className="flex flex-col justify-between rounded-lg border border-border bg-background px-[18px] py-4">
@@ -62,8 +85,39 @@ export function DailyPaceCard({
         </div>
       </div>
 
-      <div className={cn("mt-3 flex items-end", dense ? "gap-[2px] sm:gap-[3px]" : "gap-2 sm:gap-2.5")}>
-        {pace.buckets.map((bucket) => {
+      <div
+        role="group"
+        aria-label="Tasks completed per bar. Use the left and right arrow keys to read each one."
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(":focus-visible")) setActiveKey(buckets[startIndex].key);
+        }}
+        onBlur={() => setActiveKey(null)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse") setActiveKey(null);
+        }}
+        className={cn(
+          "relative mt-3 flex items-end rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          dense ? "gap-[2px] sm:gap-[3px]" : "gap-2 sm:gap-2.5",
+        )}
+      >
+        {/* Sits on the row of counts; shifting it by its own share keeps it inside the card at both ends. */}
+        <div aria-live="polite" className="pointer-events-none absolute inset-x-0 -top-1.5 z-10 h-6">
+          {active && (
+            <div
+              className="absolute flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-popover px-2 text-xs text-popover-foreground shadow-md"
+              style={{ left: `${activePct}%`, transform: `translateX(-${activePct}%)` }}
+            >
+              <span className="text-muted-foreground">{active.dateLabel}</span>
+              <span className="font-semibold tabular-nums">
+                {active.future ? "Still to come" : `${active.count} task${active.count === 1 ? "" : "s"}`}
+              </span>
+            </div>
+          )}
+        </div>
+        {buckets.map((bucket) => {
+          const isActive = bucket === active;
           const empty = bucket.count === 0;
           const barHeight =
             empty || pace.maxCount === 0
@@ -73,10 +127,16 @@ export function DailyPaceCard({
           return (
             <div
               key={bucket.key}
-              title={bucket.tooltip}
+              onPointerEnter={(e) => {
+                if (e.pointerType === "mouse") setActiveKey(bucket.key);
+              }}
+              // Touch has no hover: a tap shows the label, a second tap (or one elsewhere) hides it.
+              onClick={(e) => {
+                if ((e.nativeEvent as PointerEvent).pointerType !== "mouse") setActiveKey(isActive ? null : bucket.key);
+              }}
               className={cn(
                 "flex h-[112px] min-w-0 flex-1 flex-col items-center justify-end gap-1.5",
-                bucket.future && "opacity-40",
+                bucket.future && !isActive && "opacity-40",
               )}
             >
               <span
@@ -93,7 +153,8 @@ export function DailyPaceCard({
                 {bucket.future || (dense && empty) ? "" : bucket.count}
               </span>
               <div className={cn(
-                  "flex h-[68px] w-full max-w-[34px] items-end justify-center bg-sidebar",
+                  "flex h-[68px] w-full max-w-[34px] items-end justify-center transition-colors",
+                  isActive ? "bg-foreground/20" : "bg-sidebar",
                   dense ? "rounded-[3px] py-[3px]" : "rounded-md p-[3px]",
                 )}>
                 <div
