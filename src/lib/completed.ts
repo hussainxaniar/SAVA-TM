@@ -394,8 +394,8 @@ export type LeaderboardSummary = {
 
 /**
  * Ranks space members by the completed tasks that count for them (`creditedTo`) in the current
- * filtered set. A task credited to several people counts for each, so shares (of all completed
- * tasks) can add up to more than 100%.
+ * filtered set. A task credited to several people counts for each, so shares are of all credits,
+ * not of all tasks: they add up to 100% (give or take rounding).
  */
 export function buildLeaderboard(
   tasks: readonly Pick<CompletedTaskLike, "creditedTo">[],
@@ -423,13 +423,14 @@ export function buildLeaderboard(
     .sort((a, b) => b.count - a.count || a.user.name.localeCompare(b.user.name));
 
   const maxCount = ranked[0]?.count ?? 1;
+  const totalCredits = ranked.reduce((sum, entry) => sum + entry.count, 0);
 
   return {
     entries: ranked.map((item, index) => ({
       user: item.user,
       rank: index + 1,
       count: item.count,
-      sharePct: Math.round((item.count / tasks.length) * 100),
+      sharePct: Math.round((item.count / totalCredits) * 100),
       barPct: Math.max(8, Math.round((item.count / maxCount) * 100)),
     })),
     uncreditedCount,

@@ -77,7 +77,7 @@ export function LeaderboardCard({
                       {entry.user.name}
                     </span>
                     <span className="shrink-0 text-[11px] leading-[14px] text-muted-foreground tabular-nums">
-                      {entry.sharePct}% of all
+                      {entry.sharePct}% share
                     </span>
                   </div>
                   <div className="h-[5px] w-full overflow-hidden rounded-full bg-pill">
