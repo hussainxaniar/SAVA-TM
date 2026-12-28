@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { LIVE_REFETCH_MS } from "@/lib/live-refetch";
 import { getCompletedViewAction } from "@/server/actions/completed";
-import { setCompletedAction } from "@/server/actions/tasks";
+import { setCompletedAction, undoReopenAction } from "@/server/actions/tasks";
 import type { CompletedViewDTO, GetCompletedViewInput } from "@/server/services/completed";
 import { unwrap } from "./use-list-view";
 
@@ -24,16 +24,13 @@ export const completedKey = (input: GetCompletedViewInput) =>
     input.paceTo ?? "",
   ] as const;
 
-export function useCompletedView(
-  input: GetCompletedViewInput,
-  initialData?: CompletedViewDTO,
-) {
+export function useCompletedView(input: GetCompletedViewInput) {
   return useQuery({
     queryKey: completedKey(input),
     queryFn: async () => unwrap(await getCompletedViewAction(input)),
-    initialData,
     placeholderData: keepPreviousData,
     refetchInterval: LIVE_REFETCH_MS,
+    refetchOnMount: "always", // tasks completed elsewhere show as soon as the page opens
   });
 }
 
@@ -73,7 +70,7 @@ export function useReopenCompletedTask(queryInput: GetCompletedViewInput) {
         action: {
           label: "Undo",
           onClick: async () => {
-            const res = await setCompletedAction({ taskId: v.taskId, completed: true });
+            const res = await undoReopenAction({ taskId: v.taskId });
             if (!res.ok) toast.error(res.error.message);
             void qc.invalidateQueries({ queryKey: ["completed"] });
             void qc.invalidateQueries({ queryKey: ["tasks"] });

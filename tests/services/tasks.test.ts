@@ -18,6 +18,7 @@ import {
   setAssignees,
   setCompleted,
   setParent,
+  undoReopen,
   updateTask,
 } from "@/server/services/tasks";
 import { makeSpace, makeUser, resetDb } from "../helpers/db";
@@ -253,6 +254,45 @@ describe("setCompleted", () => {
     }
     expect(await types(b.id)).toEqual(["TASK_CREATED", "TASK_COMPLETED"]);
     expect((await getTask(me, { taskId: parent.id })).openSubtaskCount).toBe(0);
+  });
+});
+
+describe("undoReopen", () => {
+  const finishedAt = new Date("2026-12-01T09:30:00.000Z");
+  const read = (id: string) => db.task.findUniqueOrThrow({ where: { id }, select: { statusId: true, completedAt: true } });
+
+  /** A task finished on 1 December in a second DONE status, then reopened by `me`. */
+  async function reopened() {
+    const shipped = await createStatus(as(s.users.owner.id), { projectId, name: "Shipped", color: "#16A34A", category: "DONE" });
+    const t = await createTask(me, { listId: general, title: "T", statusId: shipped.id });
+    await db.task.update({ where: { id: t.id }, data: { completedAt: finishedAt } });
+    await setCompleted(me, { taskId: t.id, completed: false });
+    expect(await read(t.id)).toEqual({ statusId: st.todo, completedAt: null });
+    return { id: t.id, shippedId: shipped.id };
+  }
+
+  it("restores the original status and completion time, and works only once", async () => {
+    const { id, shippedId } = await reopened();
+    await undoReopen(me, { taskId: id });
+    expect(await read(id)).toEqual({ statusId: shippedId, completedAt: finishedAt });
+    expect(await types(id)).toEqual(["TASK_CREATED", "TASK_COMPLETED", "TASK_REOPENED", "TASK_COMPLETED"]);
+    await expect(undoReopen(me, { taskId: id })).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("falls back to the first DONE status when the original one is gone", async () => {
+    const { id, shippedId } = await reopened();
+    await db.status.delete({ where: { id: shippedId } });
+    await undoReopen(me, { taskId: id });
+    expect(await read(id)).toEqual({ statusId: st.done, completedAt: finishedAt });
+  });
+
+  it("refuses other people, non-members and tasks whose status changed since", async () => {
+    const { id } = await reopened();
+    await expect(undoReopen(as(s.users.other.id), { taskId: id })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(undoReopen(as((await makeUser("Outsider")).id), { taskId: id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await updateTask(me, { taskId: id, statusId: st.active });
+    await expect(undoReopen(me, { taskId: id })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await read(id)).toEqual({ statusId: st.active, completedAt: null });
   });
 });
 

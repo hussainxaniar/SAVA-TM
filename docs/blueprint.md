@@ -498,7 +498,7 @@ Every rule here is enforced in the service layer and covered by a Vitest test. T
 Tasks have no checkbox: the circle on every task is its **status control**, which opens a menu of the project's statuses (ClickUp-style, 9.2). Choosing a status is an `updateTask` status change (logs `STATUS_CHANGED`).
 
 1. **Complete** (row menu, the `x` shortcut) sets the project's first DONE status (lowest position) and `completedAt = now()`. Logs `TASK_COMPLETED`.
-2. **Reopen** sets the first TODO status and clears `completedAt`. Logs `TASK_REOPENED`.
+2. **Reopen** sets the first TODO status and clears `completedAt`. Logs `TASK_REOPENED` with the status and completion time it had. **Undo** (`undoReopen`) restores both, only for the person who reopened it and only while its status is unchanged since.
 3. Any status change into a DONE category sets `completedAt`; any change out of DONE clears it.
 4. Moving a parent with open subtasks into DONE (Complete, or choosing a DONE status) asks "Also complete N open subtasks?" (default Yes). `setCompleted` takes `includeSubtasks`; `updateTask` takes `completeSubtasks` (descendants move to the chosen DONE status). Each completed subtask logs `TASK_COMPLETED`.
 
@@ -706,6 +706,7 @@ updateTask(ctx, {
 }): Promise<TaskRowDTO>          // one Activity row per changed field; completion rules 6.2
 
 setCompleted(ctx, { taskId, completed: boolean, includeSubtasks?: boolean }): Promise<void>
+undoReopen(ctx, { taskId }): Promise<void>                                 // restores status + completedAt (6.2.2)
 setAssignees(ctx, { taskId, userIds: string[] }): Promise<void>        // diff → ADDED/REMOVED rows
 reorderTask(ctx, { taskId, listId, beforeId?, afterId? }): Promise<void>  // home → Task.position, linked → link.position
 moveTask(ctx, { taskId, toListId, beforeId?, afterId? }): Promise<void>   // rules 6.5

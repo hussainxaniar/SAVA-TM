@@ -110,6 +110,8 @@ export const CompletedTaskRow = memo(function CompletedTaskRow({
           e.stopPropagation();
           onReopen(task);
         }}
+        // Enter/Space must press this button, not reach the row (which would open the task).
+        onKeyDown={(e) => e.stopPropagation()}
         className="mr-2.5 hidden h-6 shrink-0 items-center gap-1 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground/80 opacity-0 transition-opacity hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100 disabled:pointer-events-none group-hover/row:opacity-100 group-focus-within/row:opacity-100 md:inline-flex"
       >
         <IconArrowBackUp className="size-3" stroke={2} aria-hidden />

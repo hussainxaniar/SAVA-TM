@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { differenceInCalendarDays, startOfDay } from "date-fns";
 import {
@@ -48,6 +48,7 @@ import type {
   CompletedViewDTO,
   GetCompletedViewInput,
 } from "@/server/services/completed";
+import { CompletedSkeleton } from "./completed-skeleton";
 import { CompletedTaskRow } from "./completed-task-row";
 import { DailyPaceCard } from "./daily-pace-card";
 import { LeaderboardCard } from "./leaderboard-card";
@@ -55,9 +56,17 @@ import { LeaderboardCard } from "./leaderboard-card";
 export type CompletedViewProps = {
   spaceId: string;
   spaceName: string;
-  initialData: CompletedViewDTO;
-  initialQuery: GetCompletedViewInput;
-  initialAnchorISO: string;
+};
+
+const noopSubscribe = () => () => {};
+
+const EMPTY: CompletedViewDTO = {
+  tasks: [],
+  paceSamples: [],
+  previousSamples: [],
+  projects: [],
+  members: [],
+  statusesByProject: {},
 };
 
 const PERIOD_OPTIONS: { id: CompletedPeriod; label: string }[] = [
@@ -78,28 +87,25 @@ const toolbarButton =
 /**
  * Completed view (Weekly + Daily Pace & Leaderboard): review what the team or an individual
  * finished in any day, week, month or custom range. Matches SAVA TM's 880px centered list layout
- * and design tokens.
+ * and design tokens. Every range, day group and time here is in the browser's time zone, so nothing
+ * but the skeleton renders until hydration (the server would use its own zone).
  */
-export function CompletedView({
-  spaceId,
-  spaceName,
-  initialData,
-  initialQuery,
-  initialAnchorISO,
-}: CompletedViewProps) {
+export function CompletedView(props: CompletedViewProps) {
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  return hydrated ? <CompletedScreen {...props} /> : <CompletedSkeleton />;
+}
+
+function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
   const router = useRouter();
   const pathname = usePathname();
 
   const [period, setPeriod] = useState<CompletedPeriod>("week");
-  const [anchor, setAnchor] = useState<Date>(() => new Date(initialAnchorISO));
-  const [customFrom, setCustomFrom] = useState<Date>(() => new Date(initialQuery.from));
-  const [customTo, setCustomTo] = useState<Date>(() => new Date(initialQuery.to));
-  const [customDraftFrom, setCustomDraftFrom] = useState(() =>
-    toLocalDateKey(new Date(initialQuery.from)),
-  );
-  const [customDraftTo, setCustomDraftTo] = useState(() =>
-    toLocalDateKey(new Date(initialQuery.to)),
-  );
+  const [anchor, setAnchor] = useState<Date>(() => new Date());
+  // Set by Apply; the drafts are filled from the visible range each time the popover opens.
+  const [customFrom, setCustomFrom] = useState<Date>(anchor);
+  const [customTo, setCustomTo] = useState<Date>(anchor);
+  const [customDraftFrom, setCustomDraftFrom] = useState("");
+  const [customDraftTo, setCustomDraftTo] = useState("");
   const [customOpen, setCustomOpen] = useState(false);
 
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
@@ -138,16 +144,8 @@ export function CompletedView({
     [spaceId, resolved],
   );
 
-  const isInitial =
-    period === "week" &&
-    toLocalDateKey(resolved.from) === toLocalDateKey(new Date(initialQuery.from)) &&
-    toLocalDateKey(resolved.to) === toLocalDateKey(new Date(initialQuery.to));
-
-  const { data: queryData, isFetching } = useCompletedView(
-    queryInput,
-    isInitial ? initialData : undefined,
-  );
-  const data = queryData ?? initialData;
+  const query = useCompletedView(queryInput);
+  const data = query.data ?? EMPTY;
   const reopen = useReopenCompletedTask(queryInput);
 
   // Tasks filtered by project (keeps all contributors visible in Leaderboard while filtering).
@@ -320,6 +318,8 @@ export function CompletedView({
   const selectedProject = projectId
     ? data.projects.find((p) => p.id === projectId) ?? null
     : null;
+
+  if (query.isPending) return <CompletedSkeleton />;
 
   return (
     <div>
@@ -625,7 +625,8 @@ export function CompletedView({
               );
             })}
 
-            {isFetching && (
+            {/* Only while another period loads, not on every background refetch. */}
+            {query.isPlaceholderData && (
               <span className="ml-auto text-xs text-muted-foreground">Updating…</span>
             )}
           </div>
@@ -634,123 +635,136 @@ export function CompletedView({
 
       {/* Centered content column */}
       <div className="mx-auto w-full max-w-[928px] px-4 pb-24 pt-5 md:px-6">
-        {/* Daily Pace + Team Leaderboard grid */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[1.28fr_1fr]">
-          <DailyPaceCard
-            total={filteredTasks.length}
-            pace={pace}
-            caption={period === "today" ? "Last 7 days" : undefined}
-          />
-          <LeaderboardCard
-            leaderboard={leaderboard}
-            periodLabel={resolved.periodLabel}
-            memberCount={data.members.length}
-            selectedAssigneeId={assigneeId}
-            onSelectAssignee={setAssigneeId}
-          />
-        </div>
-
-        {/* Completed task groups */}
-        {groups.length === 0 ? (
+        {!query.data ? (
           <div className="mt-10 text-center">
-            <p className="text-sm font-medium text-foreground">
-              No completed tasks in this period.
-            </p>
-            <p className="mt-1 text-[13px] text-muted-foreground">
-              {assigneeId || projectId
-                ? "Try clearing the active member or project filter, or choose an earlier period."
-                : "Tasks marked Done in any project show up here."}
-            </p>
-            {(assigneeId || projectId) && (
-              <div className="mt-4 flex justify-center">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setAssigneeId(null);
-                    setProjectId(null);
-                  }}
-                >
-                  Clear filters
-                </Button>
-              </div>
-            )}
+            <p className="text-sm font-medium text-foreground">Couldn&apos;t load completed tasks.</p>
+            <div className="mt-4 flex justify-center">
+              <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>
+                Try again
+              </Button>
+            </div>
           </div>
         ) : (
-          <div className="mt-6 flex flex-col gap-5">
-            {groups.map((group, index) => {
-              const isOpen = !collapsed.has(group.key);
-              const showColumns = index === 0;
+          <>
+            {/* Daily Pace + Team Leaderboard grid */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-[1.28fr_1fr]">
+              <DailyPaceCard
+                total={filteredTasks.length}
+                pace={pace}
+                caption={period === "today" ? "Last 7 days" : undefined}
+              />
+              <LeaderboardCard
+                leaderboard={leaderboard}
+                periodLabel={resolved.periodLabel}
+                memberCount={data.members.length}
+                selectedAssigneeId={assigneeId}
+                onSelectAssignee={setAssigneeId}
+              />
+            </div>
 
-              return (
-                <section key={group.key}>
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    onClick={() => toggleGroup(group.key)}
-                    className="flex h-8 w-full items-center border-b border-border"
-                  >
-                    <span className="flex w-5 shrink-0 justify-center text-muted-foreground">
-                      {isOpen ? (
-                        <IconChevronDown className="size-3" strokeWidth={3} aria-hidden />
-                      ) : (
-                        <IconChevronRight className="size-3" strokeWidth={3} aria-hidden />
-                      )}
-                    </span>
-                    <span
-                      className={cn(
-                        "flex h-6 shrink-0 items-center gap-1.5 rounded-md pl-2 pr-2.5",
-                        group.isToday ? "bg-done text-white" : "bg-pill text-foreground/80",
-                      )}
+            {/* Completed task groups */}
+            {groups.length === 0 ? (
+              <div className="mt-10 text-center">
+                <p className="text-sm font-medium text-foreground">
+                  No completed tasks in this period.
+                </p>
+                <p className="mt-1 text-[13px] text-muted-foreground">
+                  {assigneeId || projectId
+                    ? "Try clearing the active member or project filter, or choose an earlier period."
+                    : "Tasks marked Done in any project show up here."}
+                </p>
+                {(assigneeId || projectId) && (
+                  <div className="mt-4 flex justify-center">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setAssigneeId(null);
+                        setProjectId(null);
+                      }}
                     >
-                      {group.projectColor && (
-                        <span
-                          className="size-2 shrink-0 rounded-[2px]"
-                          style={{ backgroundColor: group.projectColor }}
-                        />
-                      )}
-                      <span className="text-xs font-semibold uppercase tracking-[0.04em]">
-                        {group.label}
-                      </span>
-                    </span>
-                    <span className="ml-2 text-[13px] text-muted-foreground tabular-nums">
-                      {group.tasks.length}
-                    </span>
-                    {showColumns && (
-                      <>
-                        <span className="grow" />
-                        <span className="hidden w-[196px] shrink-0 text-left text-xs text-muted-foreground md:inline">
-                          Project / List
-                        </span>
-                        <span className="hidden w-[72px] shrink-0 text-left text-xs text-muted-foreground md:inline">
-                          Assignee
-                        </span>
-                        <span className="hidden w-[84px] shrink-0 text-right text-xs text-muted-foreground md:inline">
-                          Completed
-                        </span>
-                      </>
-                    )}
-                  </button>
+                      Clear filters
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="mt-6 flex flex-col gap-5">
+                {groups.map((group, index) => {
+                  const isOpen = !collapsed.has(group.key);
+                  const showColumns = index === 0;
 
-                  {isOpen && (
-                    <div>
-                      {group.tasks.map((task) => (
-                        <CompletedTaskRow
-                          key={task.id}
-                          task={task}
-                          statuses={data.statusesByProject[task.projectId] ?? [task.status]}
-                          reopening={reopen.isPending && reopen.variables?.taskId === task.id}
-                          onOpenTask={openTask}
-                          onReopen={handleReopen}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
+                  return (
+                    <section key={group.key}>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        onClick={() => toggleGroup(group.key)}
+                        className="flex h-8 w-full items-center border-b border-border"
+                      >
+                        <span className="flex w-5 shrink-0 justify-center text-muted-foreground">
+                          {isOpen ? (
+                            <IconChevronDown className="size-3" strokeWidth={3} aria-hidden />
+                          ) : (
+                            <IconChevronRight className="size-3" strokeWidth={3} aria-hidden />
+                          )}
+                        </span>
+                        <span
+                          className={cn(
+                            "flex h-6 shrink-0 items-center gap-1.5 rounded-md pl-2 pr-2.5",
+                            group.isToday ? "bg-done text-white" : "bg-pill text-foreground/80",
+                          )}
+                        >
+                          {group.projectColor && (
+                            <span
+                              className="size-2 shrink-0 rounded-[2px]"
+                              style={{ backgroundColor: group.projectColor }}
+                            />
+                          )}
+                          <span className="text-xs font-semibold uppercase tracking-[0.04em]">
+                            {group.label}
+                          </span>
+                        </span>
+                        <span className="ml-2 text-[13px] text-muted-foreground tabular-nums">
+                          {group.tasks.length}
+                        </span>
+                        {showColumns && (
+                          <>
+                            <span className="grow" />
+                            <span className="hidden w-[196px] shrink-0 text-left text-xs text-muted-foreground md:inline">
+                              Project / List
+                            </span>
+                            <span className="hidden w-[72px] shrink-0 text-left text-xs text-muted-foreground md:inline">
+                              Assignee
+                            </span>
+                            <span className="hidden w-[84px] shrink-0 text-right text-xs text-muted-foreground md:inline">
+                              Completed
+                            </span>
+                          </>
+                        )}
+                      </button>
+
+                      {isOpen && (
+                        <div>
+                          {group.tasks.map((task) => (
+                            <CompletedTaskRow
+                              key={task.id}
+                              task={task}
+                              statuses={data.statusesByProject[task.projectId] ?? [task.status]}
+                              reopening={reopen.isPending && reopen.variables?.taskId === task.id}
+                              onOpenTask={openTask}
+                              onReopen={handleReopen}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
