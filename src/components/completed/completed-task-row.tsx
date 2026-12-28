@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { IconArrowBackUp } from "@tabler/icons-react";
+import { IconArrowBackUp, IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { AvatarStack } from "@/components/tasks/avatar-stack";
 import { StatusGlyph, SubtaskGlyph } from "@/components/tasks/status-icon";
 import { formatCompletedTime } from "@/lib/completed";
@@ -13,6 +13,12 @@ export type CompletedTaskRowProps = {
   task: CompletedTaskDTO;
   statuses: readonly StatusDTO[];
   reopening?: boolean;
+  /** Levels under a parent shown above it (nestCompletedRows). */
+  depth?: number;
+  /** Subtasks nested under this row; 0 = no arrow. */
+  nestedCount?: number;
+  expanded?: boolean;
+  onToggleExpanded: (taskId: string) => void;
   onOpenTask: (taskId: string) => void;
   onReopen: (task: CompletedTaskDTO) => void;
 };
@@ -26,12 +32,28 @@ export const CompletedTaskRow = memo(function CompletedTaskRow({
   task,
   statuses,
   reopening = false,
+  depth = 0,
+  nestedCount = 0,
+  expanded = false,
+  onToggleExpanded,
   onOpenTask,
   onReopen,
 }: CompletedTaskRowProps) {
   const isSubtask = task.parentId !== null;
   const doneSubtasks = task.subtaskCount - task.openSubtaskCount;
   const completedTime = formatCompletedTime(task.completedAt);
+  const nestedLabel = `${nestedCount} subtask${nestedCount === 1 ? "" : "s"}`;
+  const toggle = {
+    type: "button" as const,
+    "aria-expanded": expanded,
+    onClick: (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onToggleExpanded(task.id);
+    },
+    // Enter/Space must press the button, not reach the row (which would open the task).
+    onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(),
+  };
+  const Chevron = expanded ? IconChevronDown : IconChevronRight;
 
   return (
     <div
@@ -46,8 +68,20 @@ export const CompletedTaskRow = memo(function CompletedTaskRow({
       }}
       className="group/row flex min-h-9 cursor-pointer items-start border-b border-divider py-2.5 hover:bg-sidebar md:h-9 md:items-center md:py-0 md:hover:-mx-2 md:hover:rounded-md md:hover:px-2"
     >
-      {/* Desktop indent */}
-      <div className={cn("hidden shrink-0 md:block", isSubtask ? "w-[38px]" : "w-5")} />
+      {/* Indent under the parent above, then the desktop arrow lane (phones use the count below) */}
+      {depth > 0 && <div className="shrink-0" style={{ width: depth * 20 }} />}
+      <div className="hidden w-5 shrink-0 self-stretch md:flex">
+        {nestedCount > 0 && (
+          <button
+            {...toggle}
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${nestedLabel}`}
+            // As in the list view: a 12px glyph, a target of the full row height reaching into the gutter.
+            className="relative flex w-full items-center justify-center text-muted-foreground before:absolute before:inset-y-0 before:-left-2 before:right-0 hover:text-foreground"
+          >
+            <Chevron className="size-3" strokeWidth={3} aria-hidden />
+          </button>
+        )}
+      </div>
 
       {/* Done check */}
       <div className="mr-2.5 mt-0.5 flex size-[18px] shrink-0 items-center justify-center md:mt-0">
@@ -65,7 +99,14 @@ export const CompletedTaskRow = memo(function CompletedTaskRow({
           {task.title}
         </span>
 
-        {task.subtaskCount > 0 && (
+        {nestedCount > 0 && (
+          <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground md:inline-flex">
+            <SubtaskGlyph size={12} />
+            {nestedLabel}
+          </span>
+        )}
+
+        {nestedCount === 0 && task.subtaskCount > 0 && (
           <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground md:inline-flex">
             <SubtaskGlyph size={12} />
             <span className="tabular-nums">
@@ -74,7 +115,7 @@ export const CompletedTaskRow = memo(function CompletedTaskRow({
           </span>
         )}
 
-        {isSubtask && task.parentTitle && (
+        {isSubtask && depth === 0 && task.parentTitle && (
           <span className="hidden max-w-[180px] shrink-0 truncate text-xs text-muted-foreground md:inline">
             in {task.parentTitle}
           </span>
@@ -98,6 +139,12 @@ export const CompletedTaskRow = memo(function CompletedTaskRow({
               <span>·</span>
               <span className="tabular-nums">{completedTime}</span>
             </>
+          )}
+          {nestedCount > 0 && (
+            <button {...toggle} className="-my-2 inline-flex items-center gap-1 py-2 font-medium text-foreground/80">
+              <Chevron className="size-3" strokeWidth={3} aria-hidden />
+              {nestedLabel}
+            </button>
           )}
         </div>
       </div>

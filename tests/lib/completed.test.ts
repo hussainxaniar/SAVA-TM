@@ -4,6 +4,7 @@ import {
   buildLeaderboard,
   formatRecapMarkdown,
   groupCompletedTasks,
+  nestCompletedRows,
   parseLocalDateKey,
   resolveCompletedRange,
   stepCompletedAnchor,
@@ -135,9 +136,29 @@ describe("buildDailyPace", () => {
     expect(today.avgPerDay).toBe(1);
   });
 
-  it("buckets long ranges (>14 days) into weekly bars", () => {
+  it("shows a month as one bar per day, labelling some and fading days to come", () => {
+    const now = new Date(2026, 11, 28, 11, 0);
+    const pace = buildDailyPace({
+      periodTotal: 3,
+      previousTotal: 0,
+      comparisonLabel: "vs last month",
+      paceFrom: new Date(2026, 11, 1),
+      paceTo: new Date(2026, 11, 31, 23, 59),
+      samples: [2, 2, 28].map((d) => ({ completedAt: new Date(2026, 11, d, 10, 0).toISOString() })),
+      highlightDay: now,
+      now,
+    });
+    expect(pace.buckets).toHaveLength(31);
+    expect(pace.weekly).toBe(false);
+    expect(pace.peakLabels).toEqual(["Dec 2"]);
+    // 29 gives way to today's label right beside it.
+    expect(pace.buckets.map((b) => b.label).filter(Boolean)).toEqual(["1", "8", "15", "22", "28"]);
+    expect(pace.buckets.filter((b) => b.future).map((b) => b.key)).toEqual(["2026-12-29", "2026-12-30", "2026-12-31"]);
+  });
+
+  it("buckets ranges longer than a month into 7-day bars", () => {
     const from = new Date(2026, 11, 1, 0, 0);
-    const to = new Date(2026, 11, 31, 23, 59);
+    const to = new Date(2027, 0, 1, 23, 59);
     const pace = buildDailyPace({
       periodTotal: 2,
       previousTotal: 0,
@@ -155,6 +176,8 @@ describe("buildDailyPace", () => {
     expect(pace.buckets[0].count).toBe(1);
     expect(pace.buckets[2].count).toBe(1);
     expect(pace.buckets[2].highlight).toBe(true);
+    expect(pace.weekly).toBe(true);
+    expect(pace.peakLabels).toEqual(["Dec 1 – Dec 7", "Dec 15 – Dec 21"]);
   });
 });
 
@@ -175,6 +198,31 @@ describe("buildLeaderboard", () => {
     ]);
     expect(lb.entries.map((e) => e.sharePct)).toEqual([60, 40]); // of 5 tasks, one credited to nobody
     expect(lb.uncreditedCount).toBe(1);
+  });
+});
+
+describe("nestCompletedRows", () => {
+  const at = new Date(2026, 11, 28, 10, 0);
+  const sub = (id: string, parentId: string) => makeTask(id, at, { parentId, parentTitle: "Parent" });
+  // "x" belongs to a parent that isn't in this group; "b1" sits two levels down.
+  const tasks = [sub("a", "p"), sub("x", "elsewhere"), sub("b1", "b"), makeTask("p", at), sub("b", "p")];
+  const shape = (expanded?: Set<string>) =>
+    nestCompletedRows(tasks, expanded).map((r) => [r.task.id, r.depth, r.nestedCount]);
+
+  it("hides subtasks under a collapsed parent but counts them at every depth", () => {
+    expect(shape(new Set())).toEqual([["x", 0, 0], ["p", 0, 3]]);
+    expect(shape(new Set(["b"]))).toEqual([["x", 0, 0], ["p", 0, 3]]);
+  });
+
+  it("shows them under the parent when expanded, and everything without a set", () => {
+    expect(shape(new Set(["p"]))).toEqual([["x", 0, 0], ["p", 0, 3], ["a", 1, 0], ["b", 1, 1]]);
+    expect(shape()).toEqual([["x", 0, 0], ["p", 0, 3], ["a", 1, 0], ["b", 1, 1], ["b1", 2, 0]]);
+  });
+
+  it("indents subtasks in the recap", () => {
+    const [group] = groupCompletedTasks(tasks, "project", at);
+    const md = formatRecapMarkdown({ spaceName: "S", rangeLabel: "R", groups: [group], total: 5 });
+    expect(md).toMatch(/\n- \[x\] Task p .*\n {2}- \[x\] Task a .*\n {2}- \[x\] Task b .*\n {4}- \[x\] Task b1 /);
   });
 });
 

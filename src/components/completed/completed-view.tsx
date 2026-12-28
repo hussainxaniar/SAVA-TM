@@ -34,6 +34,7 @@ import {
   buildLeaderboard,
   formatRecapMarkdown,
   groupCompletedTasks,
+  nestCompletedRows,
   parseLocalDateKey,
   resolveCompletedRange,
   stepCompletedAnchor,
@@ -118,6 +119,8 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
     "sava.completed.collapsed",
     [],
   );
+  // Parents whose subtasks are shown; collapsed is the default.
+  const [expandedIds, setExpandedIds] = useLocalStorage<string[]>("sava.completed.expanded", []);
   const [copied, setCopied] = useState(false);
 
   const collapsed = useMemo(() => new Set(collapsedKeys), [collapsedKeys]);
@@ -219,15 +222,28 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
     [filteredTasks, groupBy],
   );
 
+  const rowsByGroup = useMemo(() => {
+    const expanded = new Set(expandedIds);
+    return new Map(groups.map((g) => [g.key, nestCompletedRows(g.tasks, expanded)]));
+  }, [groups, expandedIds]);
+
+  const toggleExpanded = useCallback(
+    (taskId: string) =>
+      setExpandedIds(
+        expandedIds.includes(taskId) ? expandedIds.filter((id) => id !== taskId) : [...expandedIds, taskId],
+      ),
+    [expandedIds, setExpandedIds],
+  );
+
   // Publish visible row order so ↑/↓ inside the task dialog steps through Completed rows.
   const rowOrder = useMemo(() => {
     const ids: string[] = [];
     for (const g of groups) {
       if (collapsed.has(g.key)) continue;
-      for (const t of g.tasks) ids.push(t.id);
+      for (const row of rowsByGroup.get(g.key) ?? []) ids.push(row.task.id);
     }
     return ids;
-  }, [groups, collapsed]);
+  }, [groups, rowsByGroup, collapsed]);
 
   useEffect(() => {
     publishTaskOrder(rowOrder);
@@ -699,6 +715,7 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
                 {groups.map((group, index) => {
                   const isOpen = !collapsed.has(group.key);
                   const showColumns = index === 0;
+                  const subtasks = group.tasks.filter((t) => t.parentId !== null).length;
 
                   return (
                     <section key={group.key}>
@@ -733,6 +750,7 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
                         </span>
                         <span className="ml-2 text-[13px] text-muted-foreground tabular-nums">
                           {group.tasks.length}
+                          {subtasks > 0 && ` · incl. ${subtasks} subtask${subtasks === 1 ? "" : "s"}`}
                         </span>
                         {showColumns && (
                           <>
@@ -752,12 +770,16 @@ function CompletedScreen({ spaceId, spaceName }: CompletedViewProps) {
 
                       {isOpen && (
                         <div>
-                          {group.tasks.map((task) => (
+                          {(rowsByGroup.get(group.key) ?? []).map(({ task, depth, nestedCount }) => (
                             <CompletedTaskRow
                               key={task.id}
                               task={task}
                               statuses={data.statusesByProject[task.projectId] ?? [task.status]}
                               reopening={reopen.isPending && reopen.variables?.taskId === task.id}
+                              depth={depth}
+                              nestedCount={nestedCount}
+                              expanded={expandedIds.includes(task.id)}
+                              onToggleExpanded={toggleExpanded}
                               onOpenTask={openTask}
                               onReopen={handleReopen}
                             />

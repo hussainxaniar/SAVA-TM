@@ -11,11 +11,12 @@ This ticket was written after the merge: the work arrived as a pull request with
 
 - New page `/s/[spaceId]/completed`, linked in the desktop sidebar and the phone's More tab.
 - Periods: Today, This week (Monday first), This month, Custom (up to 366 days), with previous / next.
-- **Daily pace:** total, change against the previous period, average, peak. Bars are days up to 14 days, else 7-day blocks counted
-  from the first day of the range. Today shows the 7 days ending today.
+- **Daily pace:** total, change against the previous period, average, peak. One bar per day up to 31 days, else 7-day blocks
+  counted from the first day of the range; days to come are faded. Today shows the 7 days ending today.
 - **Leaderboard:** the top 5 members by completed tasks, with the credit order below. Click a member to filter.
 - Tasks grouped by day, project or assignee; member and project filters; **Copy recap** (Markdown); **Reopen** with a 10 s Undo.
-- Subtasks are listed as rows of their own ("in Parent"), not nested under the parent.
+- Subtasks sit under their parent when both are in the same group, collapsed by default ("3 subtasks"; open ones are remembered per
+  browser). Otherwise the subtask is a row of its own ("in Parent"). Counts always include subtasks.
 
 ## Where it lives
 
@@ -48,4 +49,11 @@ This ticket was written after the merge: the work arrived as a pull request with
 - The leaderboard count says "N tasks", and the share is of all completed tasks (it was of assigned ones only).
 - The pace average covers the charted days up to today (Today divided one day's total; This week counted days to come).
 - Checks: typecheck, lint, 412 tests, production build; desktop Chrome in dark mode and at phone width. `pnpm e2e` not run.
-- Open ideas, not decided: collapsible subtasks, one bar per day in This month.
+
+## Follow-up 2, 2026-12-28 (approved by the owner: "Build both")
+
+- **Collapsible subtasks:** `nestCompletedRows` in `src/lib/completed.ts`. Desktop: the list view's arrow; phone: tap the count. The task
+  dialog's up / down follows the visible rows, the group header says "6 · incl. 4 subtasks", and Copy recap indents subtasks.
+- **This month:** 31 thin daily bars; labels on the 1st, 8th, 15th, 22nd, 29th and today; phones hide the counts above the bars.
+- Checks: typecheck, lint, 416 tests, production build; desktop Chrome and phone width, light and dark. `pnpm e2e`: 11/11 on the second
+  run; on the first, flow 8 (calendar drag) found one of its two blocks after the reload. Cause not found; the calendar was not changed.
