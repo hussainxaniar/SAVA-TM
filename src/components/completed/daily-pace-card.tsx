@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MAX_WIDE_BARS, type DailyPaceSummary } from "@/lib/completed";
+import { MAX_WIDE_BARS, paceBarHeight, type DailyPaceSummary } from "@/lib/completed";
 import { cn } from "@/lib/utils";
 
 const TRACK_MAX_PX = 62;
@@ -119,10 +119,7 @@ export function DailyPaceCard({
         {buckets.map((bucket) => {
           const isActive = bucket === active;
           const empty = bucket.count === 0;
-          const barHeight =
-            empty || pace.maxCount === 0
-              ? 4
-              : Math.max(12, Math.round((bucket.count / pace.maxCount) * TRACK_MAX_PX));
+          const barHeight = paceBarHeight(bucket.count, pace.maxCount, TRACK_MAX_PX);
 
           return (
             <div

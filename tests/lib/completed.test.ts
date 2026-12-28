@@ -5,6 +5,7 @@ import {
   formatRecapMarkdown,
   groupCompletedTasks,
   nestCompletedRows,
+  paceBarHeight,
   parseLocalDateKey,
   resolveCompletedRange,
   stepCompletedAnchor,
@@ -178,6 +179,13 @@ describe("buildDailyPace", () => {
     expect(pace.buckets[2].highlight).toBe(true);
     expect(pace.weekly).toBe(true);
     expect(pace.peakLabels).toEqual(["Dec 1 – Dec 7", "Dec 15 – Dec 21"]);
+  });
+});
+
+describe("paceBarHeight", () => {
+  it("keeps small counts apart next to a big one", () => {
+    expect([0, 1, 5, 12, 58].map((n) => paceBarHeight(n, 58, 62))).toEqual([4, 7, 11, 18, 62]);
+    expect(paceBarHeight(0, 0, 62)).toBe(4);
   });
 });
 
