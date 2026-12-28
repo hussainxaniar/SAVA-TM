@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   IconCalendar,
+  IconChecks,
   IconCircleCheck,
   IconLayoutSidebar,
   IconPlus,
@@ -99,6 +100,11 @@ function SidebarContent({
           href={`/s/${space.id}/my-tasks`}
           icon={IconCircleCheck}
           label="My Tasks"
+        />
+        <NavLink
+          href={`/s/${space.id}/completed`}
+          icon={IconChecks}
+          label="Completed"
         />
         <NavLink
           href={`/s/${space.id}/calendar`}

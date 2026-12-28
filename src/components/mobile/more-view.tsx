@@ -1,14 +1,14 @@
 "use client";
 
-import { removePushBeforeSignOut } from "@/hooks/use-push";
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   IconBell,
   IconCalendar,
-  IconDeviceMobile,
+  IconChecks,
   IconChevronRight,
+  IconDeviceMobile,
   IconLogout,
   IconPlus,
   IconSelector,
@@ -92,7 +92,6 @@ export function MoreView({
   }
 
   async function onSignOut() {
-    await removePushBeforeSignOut(); // this device stops getting my notifications (Section 17)
     await authClient.signOut();
     router.replace("/sign-in");
     router.refresh();
@@ -125,6 +124,11 @@ export function MoreView({
         </div>
 
         <div className="overflow-hidden rounded-xl bg-background">
+          <Link href={`/s/${spaceId}/completed`} className={cn(ROW, "border-b border-divider")}>
+            <IconChecks aria-hidden className="size-[22px] shrink-0 text-icon" stroke={1.8} />
+            <span className="min-w-0 flex-1 truncate">Completed</span>
+            <IconChevronRight aria-hidden className="size-[18px] shrink-0 text-faint" />
+          </Link>
           <Link
             href={`/s/${spaceId}/notifications`}
             className={cn(ROW, push.state !== "unconfigured" && "border-b border-divider")}
