@@ -2,7 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { getCompletedView } from "@/server/services/completed";
 import { createProject } from "@/server/services/projects";
-import { createTask, deleteTask } from "@/server/services/tasks";
+import { createTask, deleteTask, setCompleted, undoReopen, updateTask } from "@/server/services/tasks";
 import { makeSpace, makeUser, resetDb } from "../helpers/db";
 
 beforeAll(resetDb);
@@ -81,10 +81,58 @@ describe("getCompletedView", () => {
       listName: "General",
     });
     expect(data.previousSamples).toEqual([
-      { projectId, assigneeIds: [s.users.member.id] },
+      { projectId, creditedIds: [s.users.member.id] },
     ]);
     expect(data.projects.map((p) => p.name)).toEqual(["Core"]);
     expect(data.members).toHaveLength(2);
+  });
+
+  it("credits assignees, else the nearest assigned ancestor, else whoever completed the task", async () => {
+    const { owner: o, member: m } = s.users;
+    const member = as(m.id);
+    const add = (title: string, over: { parentId?: string; assigneeIds?: string[] } = {}) =>
+      createTask(owner, { listId, title, ...over });
+
+    const parent = await add("Parent", { assigneeIds: [m.id] });
+    const child = await add("Child", { parentId: parent.id });
+    const grandchild = await add("Grandchild", { parentId: child.id });
+    const ownAssignee = await add("Own assignee", { parentId: parent.id, assigneeIds: [o.id] });
+    const byAction = await add("Completed by member");
+    const byStatus = await add("Status set by member");
+    const undone = await add("Reopened and undone by owner");
+    const unknown = await add("No record");
+
+    for (const t of [grandchild, child, ownAssignee, parent]) await setCompleted(owner, { taskId: t.id, completed: true });
+    await setCompleted(member, { taskId: byAction.id, completed: true });
+    await updateTask(member, { taskId: byStatus.id, statusId: doneStatusId });
+
+    // Finished by member an hour ago; the owner's Reopen + Undo must not take the credit.
+    await setCompleted(member, { taskId: undone.id, completed: true });
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    await db.task.update({ where: { id: undone.id }, data: { completedAt: hourAgo } });
+    await db.activity.updateMany({ where: { taskId: undone.id, type: "TASK_COMPLETED" }, data: { createdAt: hourAgo } });
+    await setCompleted(owner, { taskId: undone.id, completed: false });
+    await undoReopen(owner, { taskId: undone.id });
+
+    await db.task.update({ where: { id: unknown.id }, data: { statusId: doneStatusId, completedAt: new Date() } });
+
+    const from = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const to = new Date(Date.now() + 60 * 1000).toISOString();
+    const data = await getCompletedView(owner, { spaceId: s.space.id, from, to, prevFrom: from, prevTo: to });
+    const expected = {
+      Parent: [m.id],
+      Child: [m.id],
+      Grandchild: [m.id],
+      "Own assignee": [o.id],
+      "Completed by member": [m.id],
+      "Status set by member": [m.id],
+      "Reopened and undone by owner": [m.id],
+      "No record": [],
+    };
+    expect(Object.fromEntries(data.tasks.map((t) => [t.title, t.creditedTo.map((u) => u.id)]))).toEqual(expected);
+    const ids = (samples: { creditedIds: string[] }[]) => samples.map((x) => x.creditedIds.join()).sort();
+    expect(ids(data.previousSamples)).toEqual(Object.values(expected).map((x) => x.join()).sort());
+    expect(ids(data.paceSamples)).toEqual(ids(data.previousSamples));
   });
 
   it("refuses non-members with NOT_FOUND and rejects inverted ranges with VALIDATION", async () => {

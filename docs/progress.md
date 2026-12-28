@@ -67,10 +67,12 @@ Work tracked on tm.sava.af (project SAVA TM; the owner's own tasks, planned 2026
 | I-25 | Project settings: one color + icon picker on the status icon and on a new project icon (24 filled Tabler icons, shown in the sidebar and breadcrumbs); designed in Paper (page Main), approved and built | `I-25-project-settings-design.md` (+ `I-25a-color-icon-picker.md`) | ✅ built 2026-10-11 on `develop`, 363 tests + e2e 11/11, checked in a browser; no migration; not pushed |
 | I-26 | Mentions (blueprint Section 18): "@" lists the members in comments and task descriptions, the chip "@Name", notification type `MENTIONED` in the bell and as web push; MCP `@[Name](user:<id>)`; migration `mentions` | `I-26-mentions.md` (+ `I-26a-mention-menu.md`) | ✅ built 2026-10-11 on `develop`, 363 tests + e2e 11/11, checked in a browser with two accounts; not pushed |
 | I-27 | OAuth sign-in for the MCP server, so the Gemini web app and other chat apps can connect (blueprint Section 19; migration `mcp_oauth`) | `I-27-mcp-oauth.md` (+ `I-27a-oauth-ui.md`) | ✅ built 2026-12-09 on `develop`, reviewed by Opus and fixed 2026-12-21, 395 tests + e2e 11/11, checked in a browser; not pushed; **real Gemini not tried** |
+| I-28 | Completed view: recap of finished tasks per day, week, month or custom range, daily pace chart, leaderboard, Copy recap, Reopen with Undo | `I-28-completed-view.md` | ✅ merged to `main` 2026-12-28 (pull request 2, `e37faaa`), 410 tests, checked in a browser; no migration; e2e not run; **awaiting the owner's review** |
 
 Notes:
 - Google OAuth client configured locally (2026-10-01); T-18 built and tested with Google faked; a real consent test by the human is pending.
 - Local development and tests use Postgres in Docker (`pnpm db:up`, docker-compose.yml); the full test suite runs in ~10 s.
-- Deploys: Vercel builds `main` with `pnpm build:vercel` (vercel.json) = `prisma migrate deploy && next build`.
+- Deploys: production is the owner's own server (`https://tm.sava.af`); Coolify rebuilds it on every push to `main` (blueprint 13.5). An old Vercel project
+  (`https://sava-tm.vercel.app`) still builds every push too; it is not production.
 
 States: ⬜ pending · 🔄 in progress · ✅ done · ❌ blocked

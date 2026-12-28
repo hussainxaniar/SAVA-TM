@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { AppError } from "../errors";
 import { requireMember } from "../guards";
@@ -19,6 +20,8 @@ export type CompletedTaskDTO = TaskRowDTO & {
   projectColor: string;
   projectIcon: string | null;
   listName: string;
+  /** Who the completion counts for (see loadCredits); may differ from `assignees`. */
+  creditedTo: UserLite[];
 };
 
 export type CompletedProjectSummaryDTO = {
@@ -31,12 +34,12 @@ export type CompletedProjectSummaryDTO = {
 export type CompletedPaceSampleDTO = {
   completedAt: string;
   projectId: string;
-  assigneeIds: string[];
+  creditedIds: string[];
 };
 
 export type CompletedPrevSampleDTO = {
   projectId: string;
-  assigneeIds: string[];
+  creditedIds: string[];
 };
 
 export type CompletedViewDTO = {
@@ -75,6 +78,51 @@ function assertRange(from: Date, to: Date, label: string) {
   if (to.getTime() - from.getTime() > MAX_SPAN_MS) {
     throw new AppError("VALIDATION", `${label} cannot exceed 366 days`);
   }
+}
+
+const CREDIT_WINDOW_MS = 60_000;
+const userLite = { select: { id: true, name: true, image: true } };
+const assigneeUsers = { orderBy: { assignedAt: "asc" as const }, select: { user: userLite } };
+
+/**
+ * Who each completed task counts for: its assignees; else those of the nearest ancestor that has
+ * any (people usually assign only the parent); else the person who completed it. There is no
+ * "done by" column: that person is the actor of the activity row written together with
+ * `completedAt`, so the row closest in time to it (this also holds after an undone Reopen, which
+ * puts the original time back). Empty when a completion has no such row, e.g. an Admin turned the
+ * task's status into a Done one.
+ */
+async function loadCredits(where: Prisma.TaskWhereInput): Promise<Map<string, UserLite[]>> {
+  const tasks = await db.task.findMany({
+    where,
+    select: {
+      id: true,
+      completedAt: true,
+      assignees: assigneeUsers,
+      parent: { select: { assignees: assigneeUsers, parent: { select: { assignees: assigneeUsers } } } },
+    },
+  });
+  const credits = new Map<string, UserLite[]>();
+  const completedAt = new Map<string, number>();
+  for (const t of tasks) {
+    const nearest = [t.assignees, t.parent?.assignees, t.parent?.parent?.assignees].find((a) => a && a.length > 0);
+    credits.set(t.id, nearest?.map((a) => a.user) ?? []);
+    if (!nearest && t.completedAt) completedAt.set(t.id, t.completedAt.getTime());
+  }
+  if (completedAt.size === 0) return credits;
+
+  const events = await db.activity.findMany({
+    where: { taskId: { in: [...completedAt.keys()] }, type: { in: ["TASK_COMPLETED", "STATUS_CHANGED"] } },
+    select: { taskId: true, createdAt: true, actor: userLite },
+  });
+  const closest = new Map<string, number>();
+  for (const e of events) {
+    const gap = Math.abs(e.createdAt.getTime() - completedAt.get(e.taskId)!);
+    if (gap > CREDIT_WINDOW_MS || gap >= (closest.get(e.taskId) ?? Infinity)) continue;
+    closest.set(e.taskId, gap);
+    credits.set(e.taskId, [e.actor]);
+  }
+  return credits;
 }
 
 /**
@@ -139,8 +187,8 @@ export async function getCompletedView(
             completedAt: { gte: prevFrom, lte: prevTo },
           },
           select: {
+            id: true,
             projectId: true,
-            assignees: { select: { userId: true } },
           },
         })
       : Promise.resolve([]),
@@ -151,13 +199,19 @@ export async function getCompletedView(
             completedAt: { gte: paceFrom, lte: paceTo },
           },
           select: {
+            id: true,
             completedAt: true,
             projectId: true,
-            assignees: { select: { userId: true } },
           },
         })
       : Promise.resolve(null),
   ]);
+
+  // One lookup for all three sets; the ranges can overlap.
+  const creditedTo = await loadCredits({
+    id: { in: [...new Set([...records, ...prevRows, ...(paceRows ?? [])].map((r) => r.id))] },
+  });
+  const creditedIds = (taskId: string) => (creditedTo.get(taskId) ?? []).map((u) => u.id);
 
   const listIds = [...new Set(records.map((r) => r.homeListId))];
   const lists =
@@ -182,6 +236,7 @@ export async function getCompletedView(
         projectColor: project.color,
         projectIcon: project.icon,
         listName: listById.get(row.homeListId) ?? "",
+        creditedTo: creditedTo.get(row.id) ?? [],
       };
     })
     .sort((a, b) => {
@@ -196,19 +251,19 @@ export async function getCompletedView(
         .map((r) => ({
           completedAt: r.completedAt.toISOString(),
           projectId: r.projectId,
-          assigneeIds: r.assignees.map((a) => a.userId),
+          creditedIds: creditedIds(r.id),
         }))
     : tasks
         .filter((t): t is CompletedTaskDTO & { completedAt: string } => t.completedAt !== null)
         .map((t) => ({
           completedAt: t.completedAt,
           projectId: t.projectId,
-          assigneeIds: t.assignees.map((a) => a.id),
+          creditedIds: t.creditedTo.map((u) => u.id),
         }));
 
   const previousSamples: CompletedPrevSampleDTO[] = prevRows.map((r) => ({
     projectId: r.projectId,
-    assigneeIds: r.assignees.map((a) => a.userId),
+    creditedIds: creditedIds(r.id),
   }));
 
   return {
