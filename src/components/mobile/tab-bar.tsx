@@ -41,6 +41,7 @@ export function TabBar({ spaceId }: { spaceId: string }) {
       icon: IconMenu2,
       active:
         pathname.startsWith(`/s/${spaceId}/more`) ||
+        pathname.startsWith(`/s/${spaceId}/completed`) ||
         pathname.startsWith(`/s/${spaceId}/settings`) ||
         pathname.startsWith(`/s/${spaceId}/integrations`) ||
         pathname.startsWith(`/s/${spaceId}/notifications`),

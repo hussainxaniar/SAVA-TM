@@ -43,6 +43,8 @@ const ALL_LISTS: QueryKey = ["tasks"];
 const ALL_TASKS: QueryKey = ["task"];
 /** My Tasks (use-my-tasks.ts): refreshed after every task change so its groups stay right. */
 const MY_TASKS: QueryKey = ["my-tasks"];
+/** Completed (use-completed.ts): same reason. */
+const COMPLETED: QueryKey = ["completed"];
 
 /**
  * Refetches every cached list view. Lists created, renamed, reordered or deleted elsewhere (sidebar, project
@@ -123,6 +125,7 @@ export function useEditTask() {
         void qc.invalidateQueries({ queryKey: ALL_TASKS }); // this task, its feed, any parent showing it
         void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
       } else {
         // A description save adds an activity line ("updated the description").
         void qc.invalidateQueries({ queryKey: [...taskKey(v.taskId), "feed"] });
@@ -164,6 +167,7 @@ export function useDeleteTaskAnywhere() {
             if (!res.ok) toast.error(res.error.message);
             void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
           },
         },
       });
@@ -171,6 +175,7 @@ export function useDeleteTaskAnywhere() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
     },
   });
 }
@@ -235,6 +240,7 @@ export function useAddSubtask() {
       void qc.invalidateQueries({ queryKey: taskKey(v.parentId) });
       void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
     },
   });
 }
@@ -274,6 +280,7 @@ export function useReorderSubtask() {
       void qc.invalidateQueries({ queryKey: taskKey(v.parentId) });
       void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
     },
   });
 }
@@ -293,6 +300,7 @@ export function useSetParent() {
         qc.invalidateQueries({ queryKey: ALL_LISTS }),
         qc.invalidateQueries({ queryKey: ALL_TASKS }),
         qc.invalidateQueries({ queryKey: MY_TASKS }),
+        qc.invalidateQueries({ queryKey: COMPLETED }),
       ]);
     },
   });
@@ -335,6 +343,7 @@ export function useSetAssignees() {
       void qc.invalidateQueries({ queryKey: ALL_TASKS });
       void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
     },
   });
 }
@@ -371,6 +380,7 @@ export function useMoveTask() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
       void qc.invalidateQueries({ queryKey: ALL_TASKS });
     },
   });
@@ -387,6 +397,7 @@ export function useAddToList() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
       void qc.invalidateQueries({ queryKey: ALL_TASKS });
     },
   });
@@ -426,6 +437,7 @@ export function useRemoveFromList() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ALL_LISTS });
       void qc.invalidateQueries({ queryKey: MY_TASKS });
+      void qc.invalidateQueries({ queryKey: COMPLETED });
       void qc.invalidateQueries({ queryKey: ALL_TASKS });
     },
   });

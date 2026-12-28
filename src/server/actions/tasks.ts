@@ -15,6 +15,7 @@ import {
   setCompleted,
   setParent,
   updateTask,
+  undoReopen,
 } from "../services/tasks";
 import { action } from "./action";
 import {
@@ -47,6 +48,8 @@ export const createTaskAction = action(createTaskSchema, (input, ctx) => createT
 /** Returns the updated TaskRowDTO. */
 export const updateTaskAction = action(updateTaskSchema, (input, ctx) => updateTask(ctx, input));
 export const setCompletedAction = action(setCompletedSchema, (input, ctx) => setCompleted(ctx, input));
+/** Undo for Reopen: restores the original status and completion time. */
+export const undoReopenAction = action(taskSchema, (input, ctx) => undoReopen(ctx, input));
 export const setAssigneesAction = action(setAssigneesSchema, (input, ctx) => setAssignees(ctx, input));
 export const reorderTaskAction = action(reorderTaskSchema, (input, ctx) => reorderTask(ctx, input));
 /** "Move to…" and a plain sidebar drop (6.5): top-level tasks only. */

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import {
   IconBell,
   IconCalendar,
+  IconChecks,
   IconDeviceMobile,
   IconChevronRight,
   IconLogout,
@@ -125,6 +126,11 @@ export function MoreView({
         </div>
 
         <div className="overflow-hidden rounded-xl bg-background">
+          <Link href={`/s/${spaceId}/completed`} className={cn(ROW, "border-b border-divider")}>
+            <IconChecks aria-hidden className="size-[22px] shrink-0 text-icon" stroke={1.8} />
+            <span className="min-w-0 flex-1 truncate">Completed</span>
+            <IconChevronRight aria-hidden className="size-[18px] shrink-0 text-faint" />
+          </Link>
           <Link
             href={`/s/${spaceId}/notifications`}
             className={cn(ROW, push.state !== "unconfigured" && "border-b border-divider")}

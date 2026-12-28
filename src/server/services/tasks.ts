@@ -21,7 +21,8 @@ import { cleanName, serializableTransaction } from "./util";
  *   TASK_DESCRIPTION_CHANGED {} · STATUS_CHANGED { from, to } (status ids)
  *   PRIORITY_CHANGED { from, to } · START_DATE_CHANGED { from, to } (ISO | null)
  *   DUE_DATE_CHANGED { from, to, fromHasTime, toHasTime } (so the feed can show times in the viewer's zone)
- *   ASSIGNEE_ADDED / ASSIGNEE_REMOVED { userId } · TASK_COMPLETED / TASK_REOPENED {}
+ *   ASSIGNEE_ADDED / ASSIGNEE_REMOVED { userId } · TASK_COMPLETED {}
+ *   TASK_REOPENED { from, completedAt } (DONE status id and completion time it had, for undoReopen)
  *   TASK_DELETED / TASK_RESTORED {} · PARENT_CHANGED { from, to } (parent ids | null)
  *   MOVED_TO_LIST { fromListId, toListId } · ADDED_TO_LIST / REMOVED_FROM_LIST { listId }
  */
@@ -438,8 +439,49 @@ export async function setCompleted(
         taskId: t.id,
         actorId: ctx.userId,
         type: input.completed ? ("TASK_COMPLETED" as const) : ("TASK_REOPENED" as const),
+        // Reopening never cascades, so `task` is the only row here.
+        payload: input.completed ? {} : { from: task.statusId, completedAt: iso(task.completedAt) },
       })),
     );
+  });
+}
+
+/**
+ * Undo for Reopen: puts back the DONE status and the original completedAt, both read from the
+ * TASK_REOPENED row (never from the client, so a completion can't be backdated). Only the person
+ * who reopened the task can undo it, and only while nobody has changed its status since.
+ */
+export async function undoReopen(ctx: Ctx, input: { taskId: string }): Promise<void> {
+  const spaceId = await spaceIdOfTask(input.taskId);
+  await requireMember(ctx.userId, spaceId);
+
+  await db.$transaction(async (tx) => {
+    const task = await tx.task.findFirst({ where: { id: input.taskId, deletedAt: null } });
+    if (!task) throw notFound();
+    const last = await tx.activity.findFirst({
+      where: { taskId: task.id, type: { in: ["TASK_COMPLETED", "TASK_REOPENED", "STATUS_CHANGED"] } },
+      orderBy: { createdAt: "desc" },
+      select: { type: true, actorId: true, payload: true },
+    });
+    const before = (last?.payload ?? {}) as { from?: string; completedAt?: string };
+    const changed = () => new AppError("CONFLICT", "This task has changed since you reopened it");
+    if (last?.type !== "TASK_REOPENED" || last.actorId !== ctx.userId || !before.completedAt) throw changed();
+
+    // The old status may be gone, or belong to another project after a move: then the first DONE one.
+    const done = await tx.status.findMany({
+      where: { projectId: task.projectId, category: "DONE" },
+      orderBy: { position: "asc" },
+      select: { id: true },
+    });
+    const target = done.find((x) => x.id === before.from) ?? done[0];
+    if (!target) throw new AppError("CONFLICT", "This project has no Done status");
+
+    const { count } = await tx.task.updateMany({
+      where: { id: task.id, completedAt: null },
+      data: { statusId: target.id, completedAt: new Date(before.completedAt) },
+    });
+    if (count === 0) throw changed();
+    await logActivity(tx, { spaceId, taskId: task.id, actorId: ctx.userId, type: "TASK_COMPLETED" });
   });
 }
 
