@@ -221,7 +221,8 @@ export function ProjectSearchView({
   );
 
   const showListColumn = groupBy !== "list" && listId === null;
-  const visibleCount = data ? data.tasks.length : 0;
+  const visibleCount = data ? data.totalMatches : 0;
+  const shownCount = data ? data.tasks.length : 0;
   const completedCount = data?.totalCompletedMatches ?? 0;
   const statuses = data?.statuses ?? header.statuses;
 
@@ -507,6 +508,12 @@ export function ProjectSearchView({
           </div>
         ) : (
           <div className="flex flex-col gap-5">
+            {visibleCount > shownCount && (
+              <p role="status" className="rounded-md bg-pill px-3 py-2 text-[13px] text-foreground">
+                Showing the {shownCount} most relevant of {visibleCount} matches. Add another word
+                or pick a list to narrow them down.
+              </p>
+            )}
             {groups.map((group, groupIndex) => {
               const isOpen = !collapsed.has(group.key);
               const showColumns = groupIndex === 0;

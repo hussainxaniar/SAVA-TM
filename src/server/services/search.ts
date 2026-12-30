@@ -109,6 +109,8 @@ export type ProjectSearchResultDTO = {
   statuses: StatusDTO[];
   totalOpenMatches: number;
   totalCompletedMatches: number;
+  /** Matches for the current list and completed filters. More than `tasks.length` past the cap. */
+  totalMatches: number;
   tasks: SearchTaskDTO[];
 };
 
@@ -417,6 +419,7 @@ export async function searchProjectTasks(
       statuses: header.statuses,
       totalOpenMatches: 0,
       totalCompletedMatches: 0,
+      totalMatches: 0,
       tasks: [],
     };
   }
@@ -480,6 +483,7 @@ export async function searchProjectTasks(
       statuses: header.statuses,
       totalOpenMatches,
       totalCompletedMatches,
+      totalMatches: 0,
       tasks: [],
     };
   }
@@ -518,6 +522,7 @@ export async function searchProjectTasks(
     statuses: header.statuses,
     totalOpenMatches,
     totalCompletedMatches,
+    totalMatches: filtered.length,
     tasks,
   };
 }

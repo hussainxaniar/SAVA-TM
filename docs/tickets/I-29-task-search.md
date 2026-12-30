@@ -28,14 +28,18 @@ This ticket was written at merge time: the work arrived as a branch without one.
 4. On a phone the ⌘K window's contents were 642px wide in a 343px dialog.
 5. The 2,000-match scan cap now keeps the most recently updated tasks.
 
+## Owner follow-up (2026-12-30)
+
+- The shortcut hint follows the computer: ⌘K on Apple devices, Ctrl K elsewhere (`useSearchShortcutLabel`).
+- The project page says when it shows only the 250 most relevant of more matches.
+- The owner marked the Sava TM task Done.
+
 ## Checks
 
-`pnpm typecheck`, `pnpm lint`, `pnpm test` (428) and `pnpm build` pass; the migration applies locally with no schema drift.
+`pnpm typecheck`, `pnpm lint`, `pnpm test` (429) and `pnpm build` pass; the migration applies locally with no schema drift.
 Browser: search, highlight, open a task, project page, phone size. `pnpm e2e` not run.
 
 ## Left open
 
-- In the ⌘K window on desktop the List column repeats the project name, so list names are cut to a letter or two.
-- The shortcut hint reads ⌘K on Windows too (Ctrl+K works).
-- The project page shows at most 250 matches without saying so.
+- The ⌘K window's List column shows project and list; the owner wants it kept as it is.
 - The blueprint still lists search under v1.1 and `/` as reserved (Section 9.7).

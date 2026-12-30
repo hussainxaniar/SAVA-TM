@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { requestQuickAdd } from "@/lib/quick-add";
 import { requestGlobalSearch } from "@/lib/search";
+import { useSearchShortcutLabel } from "@/hooks/use-search-shortcut-label";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TOGGLE_SIDEBAR_EVENT } from "@/hooks/use-global-shortcuts";
@@ -73,6 +74,7 @@ function SidebarContent({
   canArchiveProjects,
 }: Omit<SidebarProps, "children">) {
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const searchShortcut = useSearchShortcutLabel();
 
   return (
     <>
@@ -105,7 +107,7 @@ function SidebarContent({
         <IconSearch className="size-3.5 shrink-0" stroke={2} aria-hidden />
         <span className="grow truncate text-left">Search tasks…</span>
         <span className="rounded-[4px] border border-border bg-sidebar px-[5px] font-mono text-[11px] font-medium text-muted-foreground">
-          ⌘K
+          {searchShortcut}
         </span>
       </button>
       <nav className="mt-2 flex flex-col">

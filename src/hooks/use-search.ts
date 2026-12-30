@@ -116,6 +116,7 @@ export function useProjectSearchStatus(queryInput: SearchProjectTasksInput) {
         qc.setQueryData<ProjectSearchResultDTO>(key, {
           ...prev,
           tasks: nextTasks,
+          totalMatches: prev.totalMatches - (prev.tasks.length - nextTasks.length),
           totalOpenMatches: Math.max(0, prev.totalOpenMatches + openDelta),
           totalCompletedMatches: Math.max(0, prev.totalCompletedMatches - openDelta),
         });

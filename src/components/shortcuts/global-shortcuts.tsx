@@ -3,11 +3,15 @@
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SHOW_SHORTCUTS_EVENT, useGlobalShortcuts } from "@/hooks/use-global-shortcuts";
+import { useSearchShortcutLabel } from "@/hooks/use-search-shortcut-label";
+
+/** Stands for ⌘K or Ctrl K, whichever this computer uses. */
+const SEARCH_KEY = "search";
 
 /** The help table (9.7): key chips on the left, the action on the right. */
 const ROWS: { keys: string[]; action: string }[] = [
   { keys: ["Q"], action: "Quick add" },
-  { keys: ["⌘K", "/"], action: "Search tasks" },
+  { keys: [SEARCH_KEY, "/"], action: "Search tasks" },
   { keys: ["["], action: "Toggle sidebar" },
   { keys: ["Esc"], action: "Close the task dialog / any dialog" },
   { keys: ["J", "K"], action: "Next / previous task in list" },
@@ -34,6 +38,7 @@ function KeyChip({ children }: { children: string }) {
 export function GlobalShortcuts({ spaceId }: { spaceId: string }) {
   const [open, setOpen] = useState(false);
   useGlobalShortcuts({ spaceId });
+  const searchShortcut = useSearchShortcutLabel();
 
   useEffect(() => {
     function onShow() {
@@ -54,7 +59,7 @@ export function GlobalShortcuts({ spaceId }: { spaceId: string }) {
             <div key={row.action} className="flex items-center gap-3">
               <span className="flex w-20 shrink-0 gap-1">
                 {row.keys.map((k) => (
-                  <KeyChip key={k}>{k}</KeyChip>
+                  <KeyChip key={k}>{k === SEARCH_KEY ? searchShortcut : k}</KeyChip>
                 ))}
               </span>
               <span className="text-sm text-muted-foreground">{row.action}</span>

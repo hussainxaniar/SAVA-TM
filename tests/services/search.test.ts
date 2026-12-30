@@ -142,6 +142,26 @@ describe("searchSpaceTasks", () => {
 });
 
 describe("searchProjectTasks", () => {
+  it("returns at most 250 rows and reports how many matched", async () => {
+    const first = await createTask(owner, { listId: erpFeaturesId, title: "Bulk item 0" });
+    const row = await db.task.findUniqueOrThrow({ where: { id: first.id } });
+    await db.task.createMany({
+      data: Array.from({ length: 254 }, (_, i) => ({
+        spaceId: row.spaceId,
+        projectId: row.projectId,
+        homeListId: row.homeListId,
+        statusId: row.statusId,
+        createdById: row.createdById,
+        position: row.position,
+        title: `Bulk item ${i + 1}`,
+      })),
+    });
+
+    const res = await searchProjectTasks(owner, { projectId: erpProjectId, query: "bulk" });
+    expect(res.tasks).toHaveLength(250);
+    expect(res.totalMatches).toBe(255);
+  });
+
   it("returns all relevance-sorted matches in a project, per-list counts, and open/completed totals", async () => {
     await createTask(owner, { listId: erpFeaturesId, title: "Return" });
     await createTask(owner, { listId: erpFeaturesId, title: "Sales return follow-ups" });
@@ -159,6 +179,7 @@ describe("searchProjectTasks", () => {
     });
 
     expect(open.totalOpenMatches).toBe(3);
+    expect(open.totalMatches).toBe(3);
     expect(open.totalCompletedMatches).toBe(1);
     expect(open.tasks.map((t) => t.title)[0]).toBe("Return"); // exact match ranks first
     expect(open.lists.map((l) => [l.name, l.matchCount])).toEqual([
