@@ -7,7 +7,7 @@ import { SHOW_SHORTCUTS_EVENT, useGlobalShortcuts } from "@/hooks/use-global-sho
 /** The help table (9.7): key chips on the left, the action on the right. */
 const ROWS: { keys: string[]; action: string }[] = [
   { keys: ["Q"], action: "Quick add" },
-  { keys: ["/"], action: "Focus search (v2)" },
+  { keys: ["⌘K", "/"], action: "Search tasks" },
   { keys: ["["], action: "Toggle sidebar" },
   { keys: ["Esc"], action: "Close the task dialog / any dialog" },
   { keys: ["J", "K"], action: "Next / previous task in list" },

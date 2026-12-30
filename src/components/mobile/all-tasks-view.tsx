@@ -8,12 +8,14 @@ import {
   IconDots,
   IconFileText,
   IconPlus,
+  IconSearch,
 } from "@tabler/icons-react";
 import { ScreenHeader, HeaderIconButton } from "@/components/mobile/screen-header";
 import { ListIcon } from "@/components/list-icon";
 import { ProjectIcon } from "@/components/project-icon";
 import { NewProjectDialog } from "@/components/sidebar/new-project-dialog";
 import { useLocalStorage } from "@/hooks/use-local-storage";
+import { requestGlobalSearch } from "@/lib/search";
 import type { SidebarDTO } from "@/server/services/types";
 
 type Project = SidebarDTO["projects"][number];
@@ -55,9 +57,14 @@ export function AllTasksView({
         title="All tasks"
         subtitle={`${plural(projects.length, "project")} · ${spaceName}`}
         actions={
-          <HeaderIconButton label="New project" onClick={() => setDialogOpen(true)}>
-            <IconPlus className="size-6" stroke={1.8} />
-          </HeaderIconButton>
+          <>
+            <HeaderIconButton label="Search tasks" onClick={requestGlobalSearch}>
+              <IconSearch className="size-6" stroke={1.8} />
+            </HeaderIconButton>
+            <HeaderIconButton label="New project" onClick={() => setDialogOpen(true)}>
+              <IconPlus className="size-6" stroke={1.8} />
+            </HeaderIconButton>
+          </>
         }
       />
 

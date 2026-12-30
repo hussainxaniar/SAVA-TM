@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { QuickAddDialog } from "@/components/quick-add/quick-add-dialog";
+import { GlobalSearchDialog } from "@/components/search/global-search-dialog";
 import { GlobalShortcuts } from "@/components/shortcuts/global-shortcuts";
 import { Sidebar } from "@/components/sidebar/sidebar";
 import { TaskDialogHost } from "@/components/task-dialog/task-dialog-host";
@@ -16,11 +17,11 @@ import { listMembers, listMySpaces } from "@/server/services/spaces";
 // Space shell: sidebar (Section 9.1) + main view. Lives here rather than in (app)/layout
 // because the sidebar is space-scoped and only this segment knows `spaceId`.
 export default async function SpaceLayout({
-  children,
   params,
+  children,
 }: {
-  children: React.ReactNode;
   params: Promise<{ spaceId: string }>;
+  children: React.ReactNode;
 }) {
   const { spaceId } = await params;
   const user = await getSessionUser();
@@ -56,6 +57,10 @@ export default async function SpaceLayout({
         />
       </Suspense>
       <QuickAddDialog spaceId={spaceId} projects={projects} members={memberList} />
+      {/* Reads searchParams to preserve existing query params when opening a task from search. */}
+      <Suspense fallback={null}>
+        <GlobalSearchDialog spaceId={spaceId} projects={projects} />
+      </Suspense>
       {/* Global shortcuts (9.7) and the "Keyboard shortcuts" help dialog. */}
       <GlobalShortcuts spaceId={spaceId} />
     </SpaceMembersProvider>
