@@ -9,9 +9,11 @@ import {
   IconCircleCheck,
   IconLayoutSidebar,
   IconPlus,
+  IconSearch,
 } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { requestQuickAdd } from "@/lib/quick-add";
+import { requestGlobalSearch } from "@/lib/search";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TOGGLE_SIDEBAR_EVENT } from "@/hooks/use-global-shortcuts";
@@ -62,7 +64,7 @@ function NavLink({
   );
 }
 
-/** Switcher, Add task, nav, project tree and the user footer — shared by both shells. */
+/** Switcher, Add task, Search trigger, nav, project tree and the user footer. */
 function SidebarContent({
   space,
   spaces,
@@ -95,7 +97,18 @@ function SidebarContent({
           Q
         </span>
       </button>
-      <nav className="mt-1 flex flex-col">
+      <button
+        type="button"
+        onClick={requestGlobalSearch}
+        className="mt-1.5 flex h-8 w-full items-center gap-2 rounded-md border border-input bg-background px-2 text-[13px] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
+      >
+        <IconSearch className="size-3.5 shrink-0" stroke={2} aria-hidden />
+        <span className="grow truncate text-left">Search tasks…</span>
+        <span className="rounded-[4px] border border-border bg-sidebar px-[5px] font-mono text-[11px] font-medium text-muted-foreground">
+          ⌘K
+        </span>
+      </button>
+      <nav className="mt-2 flex flex-col">
         <NavLink
           href={`/s/${space.id}/my-tasks`}
           icon={IconCircleCheck}

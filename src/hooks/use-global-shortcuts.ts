@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { requestGlobalSearch } from "@/lib/search";
 
 /**
- * Sidebar visibility request (9.7). The sidebar state itself arrives with the `[` part of the
- * sidebar ticket; until then this event is simply broadcast and nobody consumes it.
+ * Sidebar visibility request (9.7).
  */
 export const TOGGLE_SIDEBAR_EVENT = "sava:toggle-sidebar";
 /** Opens the "Keyboard shortcuts" dialog owned by global-shortcuts.tsx (9.7). */
@@ -48,8 +48,8 @@ export function isTaskDialogOpen(): boolean {
 const G_CHORD_MS = 1200;
 
 /**
- * Section 9.7 global shortcuts, one `window` keydown listener: `[` toggles the sidebar,
- * `g`+`m`/`c` navigate, `/` is reserved for v2 search, `?` opens the shortcut help. `q` and
+ * Section 9.7 global shortcuts, one `window` keydown listener: `⌘K`/`Ctrl+K` and `/` open global
+ * search, `[` toggles the sidebar, `g`+`m`/`c` navigate, `?` opens the shortcut help. `q` and
  * `Esc` belong to the quick-add dialog and Base UI dialogs themselves.
  */
 export function useGlobalShortcuts({ spaceId }: { spaceId: string }) {
@@ -58,6 +58,14 @@ export function useGlobalShortcuts({ spaceId }: { spaceId: string }) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      // ⌘K / Ctrl+K opens global search from anywhere unless a confirmation alertdialog is blocking.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.repeat && e.key.toLowerCase() === "k") {
+        if (document.querySelector('[role="alertdialog"]')) return;
+        e.preventDefault();
+        requestGlobalSearch();
+        return;
+      }
+
       if (!shortcutEventAllowed(e)) return;
       const now = Date.now();
       const chorded = now - gAt.current < G_CHORD_MS;
@@ -84,8 +92,8 @@ export function useGlobalShortcuts({ spaceId }: { spaceId: string }) {
         return;
       }
       if (e.key === "/") {
-        // Reserved for v2 search (9.7): swallow the key so nothing else reacts to it.
         e.preventDefault();
+        requestGlobalSearch();
         return;
       }
       if (e.key === "?") {
