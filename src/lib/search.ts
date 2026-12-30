@@ -13,6 +13,18 @@ export function requestGlobalSearch(): void {
   window.dispatchEvent(new CustomEvent(GLOBAL_SEARCH_EVENT));
 }
 
+/**
+ * Hands a new search to the project search page that is already open. Its filters live in
+ * component state (and are written to the URL), so navigating to itself would be ignored.
+ */
+export const PROJECT_SEARCH_EVENT = "sava:project-search";
+
+export type ProjectSearchRequest = { query: string; includeCompleted: boolean };
+
+export function requestProjectSearch(detail: ProjectSearchRequest): void {
+  window.dispatchEvent(new CustomEvent<ProjectSearchRequest>(PROJECT_SEARCH_EVENT, { detail }));
+}
+
 export const MAX_SEARCH_QUERY_LEN = 200;
 export const MAX_SEARCH_TOKENS = 8;
 export const DEFAULT_PER_PROJECT_LIMIT = 10;

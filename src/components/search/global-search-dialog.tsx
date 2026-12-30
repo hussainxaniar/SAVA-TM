@@ -21,6 +21,7 @@ import {
   GLOBAL_SEARCH_EVENT,
   MAX_SEARCH_QUERY_LEN,
   projectSearchHref,
+  requestProjectSearch,
 } from "@/lib/search";
 import { cn } from "@/lib/utils";
 import type { SearchTaskDTO } from "@/server/services/search";
@@ -90,7 +91,8 @@ export function GlobalSearchDialog({ spaceId, projects }: GlobalSearchDialogProp
   const search = useGlobalSearch(searchInput, open);
   const data = effectiveQuery ? search.data : undefined;
   const isWaitingDebounce = query.trim() !== "" && query.trim() !== effectiveQuery;
-  const isBusy = isWaitingDebounce || (effectiveQuery !== "" && search.isFetching && !data);
+  // Skeleton only when there is nothing to show yet; otherwise the previous results stay put.
+  const isBusy = !data && (isWaitingDebounce || (effectiveQuery !== "" && search.isFetching));
 
   // Open on sidebar trigger, ⌘K / Ctrl+K, or / (dispatched as GLOBAL_SEARCH_EVENT).
   useEffect(() => {
@@ -157,13 +159,17 @@ export function GlobalSearchDialog({ spaceId, projects }: GlobalSearchDialogProp
 
   const openProjectSearch = useCallback(
     (targetProjectId: string) => {
-      const href = projectSearchHref(spaceId, targetProjectId, effectiveQuery || query, {
-        includeCompleted,
-      });
+      const nextQuery = query.trim();
       setOpen(false);
-      router.push(href);
+      if (pathname === `/s/${spaceId}/p/${targetProjectId}/search`) {
+        requestProjectSearch({ query: nextQuery, includeCompleted });
+        return;
+      }
+      router.push(
+        projectSearchHref(spaceId, targetProjectId, nextQuery, { includeCompleted }),
+      );
     },
-    [spaceId, effectiveQuery, query, includeCompleted, router],
+    [spaceId, pathname, query, includeCompleted, router],
   );
 
   const activateItem = useCallback(
@@ -246,7 +252,8 @@ export function GlobalSearchDialog({ spaceId, projects }: GlobalSearchDialogProp
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="top-[8%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[760px]"
+        // minmax(0,1fr): without it the chip row widens the grid past a phone-sized dialog.
+        className="top-[8%] translate-y-0 grid-cols-[minmax(0,1fr)] gap-0 overflow-hidden p-0 sm:max-w-[760px]"
       >
         <DialogTitle className="sr-only">Search tasks</DialogTitle>
 

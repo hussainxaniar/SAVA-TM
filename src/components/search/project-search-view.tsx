@@ -32,6 +32,8 @@ import { formatDue } from "@/lib/list-view";
 import {
   groupProjectSearchTasks,
   MAX_SEARCH_QUERY_LEN,
+  PROJECT_SEARCH_EVENT,
+  type ProjectSearchRequest,
   type SearchGroupBy,
 } from "@/lib/search";
 import { publishTaskOrder } from "@/lib/task-nav";
@@ -97,6 +99,18 @@ export function ProjectSearchView({
   const inputRef = useRef<HTMLInputElement>(null);
   const debouncedQuery = useDebouncedValue(query, 200);
   const effectiveQuery = query.trim() === "" ? "" : debouncedQuery.trim();
+
+  // A search started from the ⌘K window while this page is open.
+  useEffect(() => {
+    function onRequest(e: Event) {
+      const { detail } = e as CustomEvent<ProjectSearchRequest>;
+      setQuery(detail.query);
+      setListId(null);
+      setIncludeCompleted(detail.includeCompleted);
+    }
+    window.addEventListener(PROJECT_SEARCH_EVENT, onRequest);
+    return () => window.removeEventListener(PROJECT_SEARCH_EVENT, onRequest);
+  }, []);
 
   // Keep URL search params in sync with the debounced search state while preserving `?task=`.
   useEffect(() => {

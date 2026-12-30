@@ -108,6 +108,20 @@ describe("searchSpaceTasks", () => {
     expect(withDone.groups[0].totalCount).toBe(13);
   });
 
+  it("treats %, _ and backslash as plain characters", async () => {
+    for (const title of ["Rename user_id", "Ship 100% of it", "Path C:\\temp", "Plain title"]) {
+      await createTask(owner, { listId: erpFeaturesId, title });
+    }
+    const titles = async (query: string) =>
+      (await searchSpaceTasks(owner, { spaceId: s.space.id, query })).groups.flatMap((g) =>
+        g.tasks.map((t) => t.title),
+      );
+
+    expect(await titles("_")).toEqual(["Rename user_id"]);
+    expect(await titles("%")).toEqual(["Ship 100% of it"]);
+    expect(await titles("\\")).toEqual(["Path C:\\temp"]);
+  });
+
   it("supports multi-word AND matching and refuses non-members", async () => {
     await createTask(owner, { listId: erpFeaturesId, title: "Fix sales return VAT" });
     await createTask(owner, { listId: erpFeaturesId, title: "Fix purchase invoice" });

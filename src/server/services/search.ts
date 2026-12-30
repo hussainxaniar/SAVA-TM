@@ -128,10 +128,15 @@ type CandidateRow = {
   updatedAt: Date;
 };
 
+/** Prisma passes `contains` to ILIKE as written, so `_` and `%` would act as wildcards. */
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 function titleWhere(tokens: readonly string[]): Prisma.TaskWhereInput {
   return {
     AND: tokens.map((token) => ({
-      title: { contains: token, mode: "insensitive" as const },
+      title: { contains: escapeLike(token), mode: "insensitive" as const },
     })),
   };
 }
@@ -267,6 +272,7 @@ export async function searchSpaceTasks(
       completedAt: true,
       updatedAt: true,
     },
+    orderBy: { updatedAt: "desc" },
     take: CANDIDATE_SCAN_CAP,
   });
 
@@ -430,6 +436,7 @@ export async function searchProjectTasks(
       completedAt: true,
       updatedAt: true,
     },
+    orderBy: { updatedAt: "desc" },
     take: CANDIDATE_SCAN_CAP,
   });
 
